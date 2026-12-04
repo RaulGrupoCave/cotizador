@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cotizador IA</title>
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <!-- Acceso -->
+  <main id="auth" class="auth" hidden>
+    <form id="auth-form" class="auth-card" novalidate>
+      <div class="brand"><span class="brand-mark">C</span> Cotizador IA</div>
+      <h1 id="auth-title">Inicia sesión</h1>
+      <label id="field-name" hidden>Nombre
+        <input name="name" type="text" autocomplete="name" maxlength="80">
+      </label>
+      <label>Correo
+        <input name="email" type="email" autocomplete="email" required>
+      </label>
+      <label>Contraseña
+        <input name="password" type="password" autocomplete="current-password" required minlength="8">
+      </label>
+      <label id="field-code" hidden>Código de registro
+        <input name="code" type="text" autocomplete="off">
+      </label>
+      <p id="auth-error" class="form-error" role="alert" hidden></p>
+      <button type="submit" class="btn primary" id="auth-submit">Entrar</button>
+      <p class="auth-switch">
+        <span id="auth-switch-text">¿No tienes cuenta?</span>
+        <button type="button" class="link" id="auth-switch">Crear una cuenta</button>
+      </p>
+    </form>
+  </main>
+
+  <!-- Aplicación -->
+  <div id="app" class="app" hidden>
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-top">
+        <div class="brand"><span class="brand-mark">C</span> Cotizador IA</div>
+        <button class="btn primary block" id="new-chat">+ Nueva conversación</button>
+      </div>
+      <nav class="conv-list" id="conv-list" aria-label="Conversaciones"></nav>
+      <div class="sidebar-bottom">
+        <div class="user">
+          <div class="user-name" id="user-name"></div>
+          <div class="user-email" id="user-email"></div>
+        </div>
+        <button class="btn ghost small" id="logout">Salir</button>
+      </div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <section class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="menu" aria-label="Abrir conversaciones">☰</button>
+        <h2 id="chat-title">Nueva conversación</h2>
+        <div class="chat-total" id="chat-total" hidden></div>
+      </header>
+
+      <div class="messages" id="messages">
+        <div class="thread" id="thread"></div>
+      </div>
+
+      <form class="composer" id="composer">
+        <div class="composer-inner">
+          <div class="pending" id="pending"></div>
+          <div class="composer-row">
+            <button type="button" class="icon-btn" id="attach" title="Adjuntar archivos" aria-label="Adjuntar archivos">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.4 11.1 12.2 20.3a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5"/></svg>
+            </button>
+            <textarea id="input" rows="1" placeholder="Adjunta una presentación y pide los cambios…"></textarea>
+            <button type="submit" class="btn primary" id="send">Enviar</button>
+          </div>
+          <p class="hint">Presentaciones .pptx, imágenes y PDF · hasta 10 archivos por mensaje · Enter envía, Mayús+Enter salto de línea</p>
+        </div>
+        <input type="file" id="file-input" multiple hidden
+               accept=".pptx,.ppt,.pdf,image/png,image/jpeg,image/gif,image/webp">
+      </form>
+      <div class="drop-overlay" id="drop-overlay">Suelta los archivos para adjuntarlos</div>
+    </section>
+  </div>
+
+  <script src="/vendor/marked.js"></script>
+  <script src="/vendor/purify.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
