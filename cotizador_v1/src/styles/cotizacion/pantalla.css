@@ -1,0 +1,56 @@
+/* Pantalla de cotización: contenedor y barra superior. */
+
+.pantalla-cotizacion {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0 4px;
+}
+
+.barra__volver {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 1.3rem;
+  cursor: pointer;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.08);
+}
+
+.barra .logo-empresa {
+  border-radius: 10px;
+}
+
+.barra .logo-empresa__iniciales {
+  font-size: 0.95rem;
+}
+
+.barra .logo-empresa__texto {
+  display: none;
+}
+
+.barra__textos {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.barra__empresa {
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.barra__subtitulo {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+

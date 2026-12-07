@@ -1,0 +1,36 @@
+/* Tarjeta (card) contenedora de cada paso. */
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 20px 16px;
+  background: var(--superficie);
+  border: 2px solid var(--texto);
+  border-radius: 24px;
+}
+
+.card__titulo {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 1.15rem;
+}
+
+.card__numero {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--color-empresa);
+  color: #fff;
+  font-size: 0.9rem;
+}
+
+
+@media (min-width: 640px) {
+  .card {
+    padding: 24px;
+  }
+}

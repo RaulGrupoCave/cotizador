@@ -1,0 +1,59 @@
+/* Card 2: resumen con precio normal, precio especial y descuento. */
+
+.resumen-precios {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 16px;
+  background: var(--superficie-suave);
+}
+
+.resumen-precios__fila {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+
+.resumen-precios__fila > span {
+  color: var(--texto-suave);
+}
+
+.resumen-precios__fila strong {
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.resumen-precios .tachado {
+  text-decoration: line-through;
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.resumen-precios__especial {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resumen-precios__especial label {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.resumen-precios__descuento > span,
+.resumen-precios__descuento strong {
+  color: var(--exito);
+}
+
+.porcentaje {
+  font-weight: 400;
+}
+
+.resumen-precios__nota {
+  font-size: 0.75rem;
+  color: var(--texto-suave);
+  text-align: right;
+}
+

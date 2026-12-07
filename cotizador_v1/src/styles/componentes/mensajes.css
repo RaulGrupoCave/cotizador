@@ -1,0 +1,17 @@
+/* Mensajes de estado (error / éxito). */
+
+.mensaje {
+  padding: 12px 14px;
+  border-radius: 12px;
+  font-size: 0.9rem;
+}
+
+.mensaje--error {
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+  color: var(--error);
+}
+
+.mensaje--ok {
+  background: color-mix(in srgb, var(--exito) 12%, transparent);
+  color: var(--exito);
+}

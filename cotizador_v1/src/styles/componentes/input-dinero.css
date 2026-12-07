@@ -1,0 +1,25 @@
+/* Input de dinero con símbolo $ y texto "(opcional)". */
+
+.opcional {
+  font-weight: 400;
+  color: var(--texto-suave);
+}
+
+.input-dinero {
+  position: relative;
+  display: block;
+}
+
+.input-dinero > span {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--texto-suave);
+  font-weight: 400;
+}
+
+.input-dinero .campo__input {
+  padding-left: 28px;
+}
+

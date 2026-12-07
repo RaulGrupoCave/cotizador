@@ -1,0 +1,25 @@
+/* Variables de diseño: colores, radios y tipografía. */
+
+:root {
+  --texto: #111827;
+  --texto-suave: #6b7280;
+  --fondo: #f6f7f9;
+  --superficie: #ffffff;
+  --superficie-suave: #f3f4f6;
+  --borde: #e5e7eb;
+  --borde-fuerte: #9ca3af;
+  --error: #dc2626;
+  --exito: #15803d;
+  --aviso: #b45309;
+  --whatsapp: #15803d;
+  --radio: 14px;
+
+  font-family: system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--texto);
+  background: var(--fondo);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}

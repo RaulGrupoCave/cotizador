@@ -1,0 +1,31 @@
+/* Logo de empresa o espacio reservado con iniciales (LogoEmpresa.tsx). */
+
+.logo-empresa {
+  display: block;
+  object-fit: contain;
+  border-radius: 16px;
+  flex-shrink: 0;
+}
+
+.logo-empresa--vacio {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px dashed;
+  background: var(--superficie-suave);
+}
+
+.logo-empresa__iniciales {
+  font-size: 1.6rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.logo-empresa__texto {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texto-suave);
+}

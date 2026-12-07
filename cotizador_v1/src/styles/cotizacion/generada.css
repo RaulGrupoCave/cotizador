@@ -1,0 +1,104 @@
+/* Vista después de "Generar cotización": previsualización + botones para entregarla (VistaCotizacionGenerada.tsx). */
+
+.cotizacion-generada__encabezado {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cotizacion-generada__check {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--exito) 14%, transparent);
+  color: var(--exito);
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+
+.cotizacion-generada__numero {
+  font-size: 0.9rem;
+  color: var(--texto-suave);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Botones principales: WhatsApp, Descargar PDF, Correo */
+.acciones {
+  display: grid;
+  gap: 10px;
+}
+
+.boton-accion {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 54px;
+  padding: 0 16px;
+  border: 2px solid transparent;
+  border-radius: var(--radio);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 0.1s, opacity 0.15s;
+}
+
+.boton-accion:active:not(:disabled) {
+  transform: scale(0.99);
+}
+
+.boton-accion:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+.boton-accion__icono {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.boton-accion--whatsapp {
+  background: var(--whatsapp);
+  color: #fff;
+}
+
+.boton-accion--descargar {
+  background: var(--texto);
+  color: #fff;
+}
+
+.boton-accion--correo {
+  background: var(--superficie);
+  color: var(--texto);
+  border-color: var(--texto);
+}
+
+/* Editar / Nueva cotización */
+.acciones-secundarias {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  padding-top: 4px;
+  border-top: 1px solid var(--borde);
+}
+
+.acciones-secundarias .boton {
+  padding: 0 8px;
+  font-size: 0.9rem;
+}
+
+@media (min-width: 640px) {
+  .acciones {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .boton-accion {
+    font-size: 0.95rem;
+  }
+}

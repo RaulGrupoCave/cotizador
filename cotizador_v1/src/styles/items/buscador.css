@@ -1,0 +1,84 @@
+/* Card 2: buscador de productos tipo combobox (BuscadorProductos.tsx). */
+
+.buscador {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scroll-margin-top: 12px;
+}
+
+.buscador__caja {
+  position: relative;
+}
+
+.buscador__icono {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  width: 20px;
+  height: 20px;
+  transform: translateY(-50%);
+  color: var(--texto-suave);
+  pointer-events: none;
+}
+
+.buscador__input {
+  padding-left: 44px;
+}
+
+.buscador__lista {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 10;
+  max-height: min(320px, 50vh);
+  margin: 4px 0 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+  background: var(--superficie);
+  border: 1.5px solid var(--borde-fuerte);
+  border-radius: 14px;
+  box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.25);
+  overscroll-behavior: contain;
+}
+
+.buscador__opcion {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  cursor: pointer;
+}
+
+.buscador__opcion--activa {
+  background: color-mix(in srgb, var(--color-empresa) 12%, var(--superficie));
+}
+
+.buscador__nombre {
+  line-height: 1.3;
+}
+
+.buscador__agregado {
+  font-size: 0.8rem;
+  color: var(--exito);
+  font-weight: 600;
+}
+
+.buscador__precio {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.buscador__vacio {
+  padding: 12px 10px;
+  color: var(--texto-suave);
+}
+

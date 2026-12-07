@@ -1,0 +1,30 @@
+/*
+  Punto de entrada de todos los estilos (se importa una sola vez en src/main.tsx).
+  Los componentes NO importan CSS: todo vive en src/styles/, agrupado igual que el código.
+  El orden importa: primero base, luego componentes reutilizables, luego cada pantalla.
+*/
+
+/* Base */
+@import './base/variables.css';
+@import './base/globales.css';
+
+/* Componentes reutilizables (src/components y piezas compartidas) */
+@import './componentes/botones.css';
+@import './componentes/card.css';
+@import './componentes/campo.css';
+@import './componentes/input-dinero.css';
+@import './componentes/mensajes.css';
+@import './componentes/logo-empresa.css';
+
+/* Pantalla: selección de empresa (src/features/empresa) */
+@import './empresa/seleccion-empresa.css';
+
+/* Pantalla: cotización (src/features/cotizacion) */
+@import './cotizacion/pantalla.css';
+@import './cotizacion/previsualizacion.css';
+@import './cotizacion/generada.css';
+
+/* Card 2: productos (src/features/items) */
+@import './items/buscador.css';
+@import './items/productos.css';
+@import './items/resumen-precios.css';

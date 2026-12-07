@@ -1,0 +1,29 @@
+/* Botones reutilizables. */
+
+.boton {
+  min-height: 48px;
+  padding: 0 20px;
+  border-radius: var(--radio);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.boton--secundario {
+  background: var(--superficie);
+  color: var(--texto);
+  border: 2px solid var(--texto);
+}
+
+.boton--principal {
+  width: 100%;
+  min-height: 54px;
+  border: 0;
+  background: var(--texto);
+  color: #fff;
+  font-size: 1.05rem;
+}
+
+.boton--principal:active {
+  transform: scale(0.99);
+}

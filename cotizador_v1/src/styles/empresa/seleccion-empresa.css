@@ -1,0 +1,105 @@
+/* Pantalla de selección de empresa (SeleccionEmpresa.tsx). */
+
+.seleccion-empresa {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding-top: 24px;
+}
+
+.seleccion-empresa__encabezado {
+  text-align: center;
+}
+
+.seleccion-empresa__encabezado p {
+  color: var(--texto-suave);
+  margin-top: 6px;
+}
+
+/* En celular una tarjeta debajo de la otra (logo + nombre no caben en media pantalla);
+   desde 640px, lado a lado como en el boceto. */
+.seleccion-empresa__tarjetas {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+.tarjeta-empresa {
+  position: relative;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 16px;
+  min-height: 140px;
+  padding: 24px 20px;
+  background: var(--superficie);
+  color: var(--texto);
+  border: 2px solid var(--texto);
+  border-radius: 28px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s,
+    transform 0.1s;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.tarjeta-empresa:hover {
+  border-color: var(--color-empresa);
+  box-shadow: 0 6px 20px -8px var(--color-empresa);
+}
+
+.tarjeta-empresa:active {
+  transform: scale(0.98);
+}
+
+.tarjeta-empresa:focus-visible {
+  outline: 3px solid var(--color-empresa);
+  outline-offset: 3px;
+}
+
+.tarjeta-empresa__textos {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.tarjeta-empresa__nombre {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.tarjeta-empresa__descripcion {
+  font-size: 0.9rem;
+  line-height: 1.3;
+  color: var(--texto-suave);
+}
+
+.tarjeta-empresa__ultima {
+  position: absolute;
+  top: 10px;
+  right: 20px;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-empresa);
+}
+
+@media (min-width: 640px) {
+  .seleccion-empresa__tarjetas {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 32px;
+  }
+
+  .tarjeta-empresa {
+    min-height: 200px;
+  }
+}
