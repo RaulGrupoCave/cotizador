@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Claves de Api
+.env
+
+# Base de datos del bot de WhatsApp (numeración, borradores)
+servidor/datos/
