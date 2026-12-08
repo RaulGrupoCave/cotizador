@@ -27,8 +27,22 @@ function seguro(texto: string): string {
   return texto.replaceAll(String.fromCharCode(0x2212), '-').replaceAll(String.fromCharCode(0xa0), ' ')
 }
 
-/** Carga el logo (ruta en /public) como data URL. Si falla, devuelve null y se dibujan las iniciales. */
-async function cargarLogo(ruta: string): Promise<{ data: string; formato: string } | null> {
+/** Logo listo para el PDF: data URL (o base64) y formato que entiende jsPDF. */
+export interface LogoPdf {
+  data: string
+  formato: 'PNG' | 'JPEG'
+}
+
+/** Recibe la ruta del logo (ej. "/logos/duoprint.png") y lo devuelve listo, o null si no se pudo. */
+export type CargadorLogo = (ruta: string) => Promise<LogoPdf | null>
+
+export interface OpcionesPdf {
+  /** En el navegador se usa `fetch`; en el servidor se inyecta un cargador que lee de `public/`. */
+  cargarLogo?: CargadorLogo
+}
+
+/** Cargador del navegador: pide el logo a /public. Si falla, devuelve null y se dibujan las iniciales. */
+async function cargarLogoNavegador(ruta: string): Promise<LogoPdf | null> {
   try {
     const respuesta = await fetch(ruta)
     if (!respuesta.ok) return null
@@ -39,7 +53,7 @@ async function cargarLogo(ruta: string): Promise<{ data: string; formato: string
       lector.onerror = () => reject(lector.error)
       lector.readAsDataURL(blob)
     })
-    const formato = blob.type.includes('png') ? 'PNG' : blob.type.includes('jpeg') || blob.type.includes('jpg') ? 'JPEG' : ''
+    const formato = blob.type.includes('png') ? 'PNG' : blob.type.includes('jpeg') || blob.type.includes('jpg') ? 'JPEG' : null
     return formato ? { data, formato } : null
   } catch {
     return null
@@ -55,7 +69,20 @@ export function nombreArchivoPdf(cotizacion: CotizacionLista): string {
   return `${partes.map(aTextoArchivo).filter(Boolean).join('-')}.pdf`
 }
 
-export async function generarPdfCotizacion(cotizacion: CotizacionLista): Promise<Blob> {
+/** PDF como Blob (navegador: descargar / compartir). */
+export async function generarPdfCotizacion(cotizacion: CotizacionLista, opciones: OpcionesPdf = {}): Promise<Blob> {
+  const doc = await dibujarPdf(cotizacion, opciones)
+  return doc.output('blob')
+}
+
+/** PDF como bytes (servidor: adjuntarlo en un mensaje). */
+export async function generarPdfBytes(cotizacion: CotizacionLista, opciones: OpcionesPdf = {}): Promise<Uint8Array> {
+  const doc = await dibujarPdf(cotizacion, opciones)
+  return new Uint8Array(doc.output('arraybuffer'))
+}
+
+async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): Promise<jsPDF> {
+  const cargarLogo = opciones.cargarLogo ?? cargarLogoNavegador
   const { empresa, cliente, lineas, totales } = cotizacion
   const color = hexARgb(empresa.color)
   const doc = new jsPDF({ unit: 'mm', format: 'a4' })
@@ -224,5 +251,5 @@ export async function generarPdfCotizacion(cotizacion: CotizacionLista): Promise
     doc.text(`Página ${i} de ${paginas}`, DERECHA, 290, { align: 'right' })
   }
 
-  return doc.output('blob')
+  return doc
 }

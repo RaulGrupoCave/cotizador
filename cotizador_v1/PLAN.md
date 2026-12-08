@@ -2,6 +2,7 @@
 
 Plan de trabajo de la **primera versión**. Marcar `[x]` al completar cada tarea.
 Lineamientos en [AGENTS.md](AGENTS.md); decisiones y contexto en [MEMORY.md](MEMORY.md).
+Bot de cotizaciones por WhatsApp (Chatwoot, fuera del alcance original de la v1): [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md).
 
 ## Objetivo de la v1
 

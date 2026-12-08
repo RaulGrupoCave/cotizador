@@ -36,6 +36,15 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-07 | Al pulsar **Generar cotización** solo queda la previsualización (con número) y los botones **Enviar por WhatsApp**, **Descargar PDF**, **Enviar por correo**, más **Editar** y **Nueva cotización**. El número se asigna al generar y se conserva si se edita y se vuelve a generar. |
 | 2026-12-07 | WhatsApp y correo **no permiten adjuntar archivos desde una web** (wa.me / mailto). Por eso: en celular (pantalla táctil + Web Share API con archivos) se abre el menú **Compartir** del sistema con el PDF adjunto y la persona elige WhatsApp o su correo; en computadora se **descarga el PDF** y se abre WhatsApp Web / el programa de correo con el mensaje listo para adjuntarlo. Como no pedimos teléfono ni correo del cliente, se elige el contacto en WhatsApp / se escribe el destinatario en el correo. |
 | 2026-12-07 | **Estilos separados del código** (pedido del usuario): todos los CSS están en `src/styles/` agrupados (`base/`, `componentes/`, `empresa/`, `cotizacion/`, `items/`) y se cargan solo desde `src/styles/main.css`. Ningún componente importa CSS ni hay `.css` junto a los `.tsx`. |
+| 2026-12-08 | **Bot de cotizaciones por WhatsApp vía Chatwoot** (ver [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md)): existe un backend en `servidor/` (Node 24 + `tsx`, `node:http`, SQLite con `node:sqlite`). Excepción aprobada: los datos del cliente que llegan por WhatsApp se procesan en ese servidor. El servidor reutiliza `src/domain`, `src/config` y la plantilla de `src/features/pdf` (no duplicar precios ni plantilla). |
+| 2026-12-08 | El bot habla **solo con la API de Chatwoot** (no directo con Meta); las claves de WhatsApp las usa la bandeja de Chatwoot. Variables en `servidor/.env` (ver `servidor/.env.example`). |
+| 2026-12-08 | El bot funciona **sin IA** (decisión del usuario): busca productos por palabras/código en la lista de precios y pregunta paso a paso (productos → LISTO → nombre → cédula/RUC → dirección → resumen → SÍ). Nunca inventa productos ni precios. |
+| 2026-12-08 | Empresa emisora en el bot: se **deduce de los productos**; si hay duda, pregunta con opciones. Una cotización = una empresa. El bot **no aplica precio especial**. Numeración del servidor: `DP-W-000001` (consecutivo compartido en SQLite, distinto del de la app). |
+| 2026-12-08 | Se usa **Chatwoot Cloud** (cuenta 201551), bandeja **Raume WhatsApp** (+593 98 573 6875, configuración manual porque el número ya estaba en la API). Su formulario de bot no da secreto de firma: el webhook del bot se protege con `CLAVE_RUTA_WEBHOOK` en la URL (`/webhooks/chatwoot/<clave>`). En Meta, el "WhatsApp Business Account ID" que pide Chatwoot es el **identificador de la cuenta de mensajes**. |
+| 2026-12-08 | `generarPdf.ts` recibe un `cargarLogo` inyectable (navegador: fetch; servidor: lee `public/`) y tiene `generarPdfBytes()`. La cotización final se arma con `armarCotizacion()` (`src/domain/cotizacion.ts`) en app y servidor. |
+| 2026-12-08 | **Chatwoot Cloud bloquea la API** en la cuenta 201551 sin plan activo (`403 API access is not enabled for this account`): el Agent Bot recibe los mensajes pero no puede responder. El bot quedó **desconectado** de la bandeja Raume WhatsApp. |
+| 2026-12-08 | **Canal directo con la WhatsApp Cloud API de Meta** (decisión del usuario), además de Chatwoot: `servidor/whatsapp.ts`, webhook `GET/POST /webhooks/whatsapp` (firma `X-Hub-Signature-256` con el secreto de la app). La conversación es el número de WhatsApp del cliente; en los registros solo se muestran sus últimos 4 dígitos. Sin Chatwoot no hay bandeja de asesores: `ASESOR` solo queda en el registro del servidor. Cada canal se activa con sus variables (`WHATSAPP_TOKEN` / `CHATWOOT_URL`). |
+| 2026-12-08 | Meta: negocio **RAUME**, app **PRUEBA AUTOMATICA**, número real Raume +593 98 573 6875 (su webhook a nivel de app va a Chatwoot: **no cambiarlo**). Las pruebas usan el **número de prueba de Meta** (+1 555 158 4194) con un webhook propio por número (`pnpm bot:conectar-meta <url>`), y solo responde a los teléfonos en su lista de destinatarios permitidos. |
 
 ## Pendientes por confirmar con el negocio
 
@@ -51,6 +60,8 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 - [ ] ¿El nombre del vendedor/asesor debe aparecer en el PDF?
 - [ ] ¿Pedir teléfono y correo del cliente para abrir WhatsApp/correo directo a su contacto?
 - [ ] Dónde se va a publicar (dominio / hosting).
+- [ ] Bot WhatsApp: ¿quién atiende cuando el cliente pide `ASESOR` sin Chatwoot? ¿Se activa un plan de Chatwoot o se queda con Meta directo?
+- [ ] Bot WhatsApp: confirmar numeración `DP-W-…`, que el bot no aplique precio especial, y dónde se aloja (VPS de Chatwoot + subdominio).
 
 ## Limitaciones conocidas de la v1
 

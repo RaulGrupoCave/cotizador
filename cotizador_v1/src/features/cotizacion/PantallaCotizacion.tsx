@@ -3,6 +3,7 @@ import { LogoEmpresa } from '../../components/LogoEmpresa'
 import { IVA_PORCENTAJE } from '../../config/impuestos'
 import { obtenerProductos } from '../../config/precios'
 import { calcularCotizacion } from '../../domain/calculos'
+import { armarCotizacion } from '../../domain/cotizacion'
 import type { Cliente, CotizacionLista, Empresa } from '../../domain/tipos'
 import { validarCliente } from '../../domain/validaciones'
 import { CardCliente } from '../cliente/CardCliente'
@@ -77,15 +78,17 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
     }
     const numeroAsignado = numero ?? siguienteNumero(empresa)
     setNumero(numeroAsignado)
-    setGenerada({
-      numero: numeroAsignado,
-      fecha: new Date(),
-      empresa,
-      cliente: { ...cliente, nombre: cliente.nombre.trim(), direccion: cliente.direccion.trim() },
-      lineas,
-      totales,
-      ivaPorcentaje: IVA_PORCENTAJE,
-    })
+    setGenerada(
+      armarCotizacion({
+        numero: numeroAsignado,
+        fecha: new Date(),
+        empresa,
+        cliente,
+        items,
+        ivaPorcentaje: IVA_PORCENTAJE,
+        precioEspecialCentavos: precioEspecial.centavos,
+      }),
+    )
     window.scrollTo(0, 0)
   }
 
