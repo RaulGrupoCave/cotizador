@@ -46,21 +46,21 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
 
 ## Paso 1: Levantar Chatwoot en Docker
 
-- [ ] Abrir Docker Desktop y comprobar que `docker info` responde.
-- [ ] Crear una carpeta **fuera del repo**: `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`.
-- [ ] Crear el `docker-compose.yml` a partir del oficial de Chatwoot, con estos servicios:
+- [x] Abrir Docker Desktop y comprobar que `docker info` responde.
+- [x] Crear una carpeta **fuera del repo**: `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`.
+- [x] Crear el `docker-compose.yml` a partir del oficial de Chatwoot, con estos servicios:
   - `rails` (`chatwoot/chatwoot:latest`), publicado solo en `127.0.0.1:3000`.
   - `sidekiq`: misma imagen, procesa los trabajos en segundo plano (envío a WhatsApp, webhooks).
   - `postgres` (`pgvector/pgvector:pg16`; Chatwoot 4 necesita pgvector).
   - `redis` (`redis:alpine`, con contraseña).
-- [ ] Crear el `.env` de Chatwoot con:
+- [x] Crear el `.env` de Chatwoot con:
   - `SECRET_KEY_BASE` aleatorio.
   - `FRONTEND_URL=http://localhost:3000` (se cambia en el paso 5).
   - `RAILS_ENV=production`, `INSTALLATION_ENV=docker`, `ENABLE_ACCOUNT_SIGNUP=false`.
   - Contraseñas de Postgres y Redis.
   - `ACTIVE_STORAGE_SERVICE=local`.
-- [ ] Preparar la base de datos: `docker compose run --rm rails bundle exec rails db:chatwoot_prepare`.
-- [ ] Levantar todo: `docker compose up -d`. Revisar `docker compose ps` y los logs.
+- [x] Preparar la base de datos: `docker compose run --rm rails bundle exec rails db:chatwoot_prepare`.
+- [x] Levantar todo: `docker compose up -d`. Revisar `docker compose ps` y los logs.
 - [ ] Abrir `http://localhost:3000` y crear la cuenta de administrador (solo para pruebas).
 
 **Listo cuando:** se puede entrar a Chatwoot en `localhost:3000` y la cuenta está creada.
