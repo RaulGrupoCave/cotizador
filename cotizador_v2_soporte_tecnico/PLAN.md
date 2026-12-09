@@ -282,7 +282,7 @@ Permite que el bot sepa **quién escribe y qué pantalla tiene**, para dar solo 
 - [x] Llenar `bot/.env` con la dirección y la clave secreta del proyecto (lo hace el usuario).
 - [x] Listar lo que ya hay en Supabase con `pnpm probar:supabase` (tablas, columnas, cantidad de filas) y anotarlo en MEMORY.md. **Solo lectura.** Resultado: `public` no tiene tablas.
 - [x] Decidir si alguna tabla existente cubre el grupo C (clientes, pantallas). No hay ninguna: el grupo C se crea en la Fase 5.
-- [ ] Reunir los problemas más frecuentes con quien atiende soporte hoy: 5 a 20, en sus palabras.
+- [x] Reunir los problemas más frecuentes con quien atiende soporte hoy: 5 a 20, en sus palabras. Son 5 (lista en MEMORY.md): videos que no se actualizan, pantalla en negro, pantalla LG sin contenido, video que no carga con internet y luz, licencia caducada.
 - [ ] Resolver los pendientes de MEMORY.md que bloquean (canal, nombre de la plataforma, quién revisa el contenido).
 
 **Listo cuando:** se sabe qué hay en la base y hay una lista de problemas reales para escribir.
@@ -301,18 +301,26 @@ Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09
 - [x] Probar `buscar_articulos` con frases con errores de tipeo y sin tildes (en local).
 - [x] Enlazar el proyecto (`supabase link`, lo hizo el usuario).
 - [x] Aplicar las migraciones y el seed real a Supabase (`supabase db push --include-seed`, lo hizo el usuario). Comprobado con `supabase migration list`: las 4 están en remoto; 10 tablas, 1 artículo, 15 frases, 3 pasos.
-- [ ] Agregar `soporte` en Supabase → Project Settings → Data API → *Exposed schemas* (lo hace el usuario). Hoy la API responde `PGRST106 Invalid schema: soporte`.
+- [ ] Agregar `soporte` en Supabase → Project Settings → Data API → *Exposed schemas* y **guardar** (lo hace el usuario). El usuario lo intentó el 2026-12-09, pero la API sigue respondiendo `PGRST106 Invalid schema: soporte` ("Only the following schemas are exposed: public, graphql_public").
 - [ ] Comprobar con `pnpm probar:supabase`: debe leer `soporte.articulos` y devolver `PAN-001` en la búsqueda de prueba.
 
 **Listo cuando:** las migraciones corren en limpio y `buscar_articulos('la pantaya no prende')` devuelve el artículo correcto.
 
 ## Fase 2 — Contenido
 
-- [ ] `contenido/plantilla-articulo.md`: formato para escribir un artículo (título, problema, frases, cuándo aplica, pasos, nivel, datos a pedir).
-- [ ] Escribir los primeros 5-20 artículos a partir de la lista de la Fase 0.
-- [ ] Script de carga: lee los archivos de `contenido/` y los inserta como `borrador`.
-- [ ] Revisión por la persona responsable; pasar a `publicado` solo lo aprobado.
-- [ ] Cargar `configuracion` con los textos de sistema.
+- [x] Escribir los primeros 5 artículos a partir de la lista de la Fase 0. Están en los seeds: `PAN-001` en `02_contenido_real.sql`; `PAN-002`, `PAN-003`, `PAN-004` y `PLA-001` en `supabase/seed/03_problemas_frecuentes.sql`. Todos `publicado` para empezar las pruebas; ninguno tiene `revisado_por`.
+- [x] Probar el seed 03 en local: se puede correr dos veces, y `buscar_articulos` devuelve primero el artículo correcto en 15 frases de prueba.
+- [x] Enviar el seed 03 a Supabase (`supabase db push --include-seed`, lo hizo el usuario). Comprobado con `--dry-run`: no queda nada por enviar de ese archivo.
+- [x] `contenido/plantilla-articulo.md`: formato para escribir un artículo (título, problema, frases, cuándo aplica, pasos, nivel, datos a pedir) y sus reglas.
+- [x] Los 5 artículos como archivos en `contenido/articulos/` (`PAN-001.md` … `PLA-001.md`), iguales a lo que dejaron los seeds. Desde ahora el contenido se escribe ahí.
+- [x] Script de carga (`bot/src/contenido/`), comandos desde `bot/`:
+  - `pnpm contenido:revisar`: revisa el formato de los archivos, sin tocar la base.
+  - `pnpm contenido:cargar`: crea los artículos nuevos como `borrador`. Con `--actualizar` guarda los cambios de los que ya existen (sin cambiar su estado); con `--ensayo` solo muestra qué haría.
+  - `pnpm contenido:publicar CÓDIGO --revisado-por "Nombre"`: pasa a `publicado` y anota quién lo aprobó.
+  - Probado contra una copia local (Postgres + PostgREST): crear, publicar, actualizar y errores. **Falta correrlo contra Supabase real**: necesita el esquema `soporte` expuesto (Fase 1).
+- [ ] Revisión por la persona responsable; pasar a `publicado` solo lo aprobado. Los 5 actuales ya están publicados para pruebas: al aprobarlos, `pnpm contenido:publicar` deja anotado quién los revisó.
+- [x] `supabase/seed/04_configuracion.sql`: las 7 claves de `configuracion` con textos de sistema redactados por el agente (falta revisión del negocio). `horario_atencion` queda sin definir.
+- [x] Enviar el seed 04 a Supabase (`supabase db push --include-seed`, lo hizo el usuario). Comprobado con `--dry-run`: el remoto está al día.
 
 **Listo cuando:** hay al menos 5 artículos publicados que cubren los problemas más frecuentes.
 

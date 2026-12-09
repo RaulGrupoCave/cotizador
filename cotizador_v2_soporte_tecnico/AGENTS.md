@@ -40,6 +40,7 @@ cotizador_v2_soporte_tecnico/
       chatwoot/           # cliente de la API y verificación del webhook
       conversacion/       # estado del caso y decisiones (funciones puras)
       conocimiento/       # consultas a Supabase: buscar artículos, pasos, avisos
+      contenido/          # carga de artículos: de los archivos de contenido/articulos/ a Supabase
       motor/              # cómo se elige la respuesta (interfaz única, ver §5)
       config.ts           # lectura y validación de variables de entorno
     .env.example
@@ -47,7 +48,7 @@ cotizador_v2_soporte_tecnico/
   supabase/
     migrations/           # SQL con fecha, uno por cambio
     seed/                 # datos de ejemplo inventados
-  contenido/              # plantilla de artículo y archivos de carga inicial (sin datos de clientes)
+  contenido/              # plantilla-articulo.md y un archivo por artículo en articulos/ (sin datos de clientes)
   soporte_tecnico/        # panel web
 ```
 

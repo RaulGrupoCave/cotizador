@@ -9,6 +9,10 @@
   },
   "scripts": {
     "probar:supabase": "node --env-file-if-exists=.env src/probar-supabase.ts",
+    "contenido:revisar": "node src/contenido/cli.ts revisar",
+    "contenido:cargar": "node --env-file-if-exists=.env src/contenido/cli.ts cargar",
+    "contenido:publicar": "node --env-file-if-exists=.env src/contenido/cli.ts publicar",
+    "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -16,6 +20,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
-    "typescript": "^7.0.2"
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
