@@ -1,0 +1,21 @@
+{
+  "name": "soporte-bot",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Bot de primera respuesta de soporte técnico (Chatwoot + Supabase)",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "probar:supabase": "node --env-file-if-exists=.env src/probar-supabase.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2"
+  }
+}

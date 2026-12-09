@@ -1,0 +1,8 @@
+node_modules
+dist
+*.log
+
+# Claves: nunca al repositorio
+.env
+.env.*
+!.env.example
