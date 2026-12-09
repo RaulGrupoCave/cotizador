@@ -1,0 +1,398 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { crearRegistroEnMemoria, type RegistroEnMemoria } from '../conocimiento/registro-memoria.ts'
+import { crearMotorBusqueda } from '../motor/busqueda.ts'
+import { armarConfiguracion } from './configuracion.ts'
+import { atenderCambioDeEstado, atenderMensaje, avisoQueAplica, type Dependencias } from './flujo.ts'
+import { limpiar } from './interpretar.ts'
+import type { Articulo, Aviso, Candidato, Conocimiento, Mensajero } from './tipos.ts'
+
+// Artículos inventados para las pruebas.
+const ARTICULOS: Articulo[] = [
+  {
+    id: 'a-negro',
+    codigo: 'EJ-001',
+    titulo: 'La pantalla está en negro',
+    categoriaId: 'cat-negro',
+    ambito: 'pantalla',
+    respuestaCorta: 'Suele ser la energía.',
+    nivel: 'cliente',
+    datosAPedir: ['codigo_pantalla', 'ciudad'],
+    pasos: [
+      { orden: 1, instruccion: 'Revisa que esté enchufada.', verificacion: '¿Ya se ve la imagen?' },
+      { orden: 2, instruccion: 'Apágala y enciéndela.', verificacion: null },
+    ],
+  },
+  {
+    id: 'a-licencia',
+    codigo: 'EJ-002',
+    titulo: 'Licencia caducada',
+    categoriaId: 'cat-licencia',
+    ambito: 'plataforma',
+    respuestaCorta: 'La licencia venció. Eso lo revisa un asesor.',
+    nivel: 'asesor',
+    datosAPedir: ['usuario_plataforma'],
+    pasos: [],
+  },
+  {
+    id: 'a-sin-contenido',
+    codigo: 'EJ-003',
+    titulo: 'La pantalla no muestra contenido',
+    categoriaId: 'cat-negro',
+    ambito: 'pantalla',
+    respuestaCorta: null,
+    nivel: 'cliente',
+    datosAPedir: [],
+    pasos: [{ orden: 1, instruccion: 'Presiona Home y OK dos veces.', verificacion: '¿Ya sale el contenido?' }],
+  },
+]
+
+// Búsqueda falsa: el puntaje se fija por palabras clave.
+const PUNTAJES: Record<string, [string, number][]> = {
+  negro: [['a-negro', 0.95]],
+  licencia: [['a-licencia', 0.9]],
+  nada: [
+    ['a-sin-contenido', 0.81],
+    ['a-negro', 0.75],
+  ],
+}
+
+function crearConocimientoFalso(avisos: Aviso[] = []): Conocimiento {
+  const candidato = (id: string, puntaje: number): Candidato => {
+    const a = ARTICULOS.find((x) => x.id === id)!
+    return { articuloId: a.id, codigo: a.codigo, titulo: a.titulo, puntaje }
+  }
+  return {
+    async articulo(id) {
+      return ARTICULOS.find((a) => a.id === id) ?? null
+    },
+    async buscar(texto) {
+      const t = limpiar(texto)
+      const clave = Object.keys(PUNTAJES).find((k) => t.includes(k))
+      return clave ? PUNTAJES[clave]!.map(([id, p]) => candidato(id, p)) : []
+    },
+    async categoriasMenu() {
+      return [
+        { id: 'cat-negro', textoMenu: 'La pantalla está en negro' },
+        { id: 'cat-licencia', textoMenu: 'La licencia está caducada' },
+      ]
+    },
+    async articulosDeCategoria(categoriaId) {
+      return ARTICULOS.filter((a) => a.categoriaId === categoriaId).map((a) => candidato(a.id, 1))
+    },
+    async avisosActivos() {
+      return avisos
+    },
+    async configuracion() {
+      return armarConfiguracion([])
+    },
+  }
+}
+
+interface Salida {
+  tipo: 'texto' | 'nota' | 'estado'
+  texto: string
+}
+
+function crearMensajeroFalso() {
+  const salidas: Salida[] = []
+  const mensajero: Mensajero = {
+    async enviarTexto(_id, texto) {
+      salidas.push({ tipo: 'texto', texto })
+    },
+    async notaPrivada(_id, texto) {
+      salidas.push({ tipo: 'nota', texto })
+    },
+    async cambiarEstado(_id, estado) {
+      salidas.push({ tipo: 'estado', texto: estado })
+    },
+  }
+  return { mensajero, salidas }
+}
+
+let registro: RegistroEnMemoria
+let salidas: Salida[]
+let deps: Dependencias
+let idMensaje: number
+let ahora: Date
+
+function preparar(avisos: Aviso[] = []) {
+  registro = crearRegistroEnMemoria()
+  const falso = crearMensajeroFalso()
+  salidas = falso.salidas
+  const conocimiento = crearConocimientoFalso(avisos)
+  idMensaje = 0
+  ahora = new Date('2026-12-09T15:00:00Z')
+  deps = { conocimiento, registro, mensajero: falso.mensajero, motor: crearMotorBusqueda(conocimiento), ahora: () => ahora }
+}
+
+// Envía un mensaje del cliente y devuelve lo que contestó el bot.
+async function cliente(texto: string, adjuntos = 0): Promise<Salida[]> {
+  const antes = salidas.length
+  await atenderMensaje({ id: ++idMensaje, conversacionId: 7, inboxId: 2, texto, adjuntos }, deps)
+  return salidas.slice(antes)
+}
+
+const textos = (s: Salida[]) => s.filter((x) => x.tipo === 'texto').map((x) => x.texto)
+const caso = () => registro.casos.at(-1)!
+
+beforeEach(() => preparar())
+
+describe('artículo con pasos', () => {
+  it('envía los pasos uno por uno y cierra si funciona', async () => {
+    const primero = await cliente('la pantalla está en negro')
+    expect(textos(primero)).toEqual(['Suele ser la energía.\n\nPaso 1 de 2: Revisa que esté enchufada.\n\n¿Ya se ve la imagen?'])
+    expect(caso().estado).toBe('bot')
+    expect(caso().pasoActual).toBe(1)
+
+    const segundo = await cliente('no, sigue igual')
+    expect(textos(segundo)[0]).toBe('Paso 2 de 2: Apágala y enciéndela.\n\n¿Con esto se resolvió?')
+
+    const final = await cliente('sí, ya se ve')
+    expect(textos(final)[0]).toContain('se resolvió')
+    expect(final.at(-1)).toEqual({ tipo: 'estado', texto: 'resolved' })
+    expect(caso().estado).toBe('resuelto_bot')
+    expect(caso().cerradoEn).not.toBeNull()
+    expect(registro.consultas).toHaveLength(1)
+    expect(registro.consultas[0]).toMatchObject({ resultado: 'respondida', articuloId: 'a-negro', util: true, motor: 'busqueda' })
+  })
+
+  it('si ningún paso funciona, pide los datos del artículo y escala con resumen', async () => {
+    await cliente('pantalla en negro')
+    await cliente('no')
+    const pedido = await cliente('no')
+    expect(textos(pedido)).toHaveLength(1)
+    expect(textos(pedido)[0]).toContain('en un solo mensaje')
+    expect(textos(pedido)[0]).toContain('• ¿Cuál es el código de tu pantalla?')
+    expect(textos(pedido)[0]).toContain('• ¿En qué ciudad está la pantalla?')
+    expect(caso().estado).toBe('bot')
+
+    const escalado = await cliente('PAN-123, en Quito')
+    expect(textos(escalado)[0]).toContain('Te paso con un asesor')
+    const nota = escalado.find((s) => s.tipo === 'nota')!.texto
+    expect(nota).toContain('Los pasos del bot no resolvieron')
+    expect(nota).toContain('EJ-001')
+    expect(nota).toContain('Pasos probados: 2 de 2.')
+    expect(nota).toContain('Datos pedidos (código de pantalla, ciudad): PAN-123, en Quito')
+    expect(nota).toContain('"pantalla en negro"')
+    expect(escalado.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'no_funciono' })
+    expect(registro.consultas[0]!.util).toBe(false)
+  })
+
+  it('si en vez de sí o no cuenta otro problema, sigue con ese artículo', async () => {
+    await cliente('pantalla en negro')
+    const salida = await cliente('ahora me sale licencia caducada')
+    expect(textos(salida)[0]).toBe('La licencia venció. Eso lo revisa un asesor.')
+    expect(caso().articuloId).toBe('a-licencia')
+    expect(registro.consultas.map((c) => c.articuloId)).toEqual(['a-negro', 'a-licencia'])
+  })
+
+  it('si la respuesta no es sí ni no, la vuelve a pedir y luego escala', async () => {
+    await cliente('pantalla en negro')
+    expect(textos(await cliente('mmm'))[0]).toContain('Respóndeme SÍ')
+    const segunda = await cliente('qué?')
+    expect(textos(segunda)[0]).toContain('en un solo mensaje')
+  })
+
+  // De la prueba por WhatsApp: "Si esta conectado" cerró el caso sin que el problema se resolviera.
+  it('un "sí" que habla del paso y no del resultado no cierra el caso: repite la pregunta', async () => {
+    await cliente('pantalla en negro')
+    const salida = await cliente('Si esta enchufada')
+    expect(textos(salida)).toEqual([expect.stringMatching(/^¿Ya se ve la imagen\?\n\nRespóndeme SÍ/)])
+    expect(caso().estado).toBe('bot')
+    expect(caso().pasoActual).toBe(1)
+
+    const final = await cliente('Si se ve')
+    expect(textos(final)[0]).toContain('se resolvió')
+    expect(caso().estado).toBe('resuelto_bot')
+  })
+
+  // En la búsqueda real "Si esta conectado" se parece (0.65) a otro artículo: no debe saltar a él.
+  it('un mensaje que empieza con "sí" nunca se toma como otro problema', async () => {
+    await cliente('pantalla en negro')
+    const salida = await cliente('sí, pero me sale licencia caducada')
+    expect(textos(salida)[0]).toContain('¿Ya se ve la imagen?')
+    expect(caso().articuloId).toBe('a-negro')
+  })
+
+  it('un parecido débil con otro artículo no cambia de artículo', async () => {
+    await cliente('pantalla en negro')
+    const salida = await cliente('eso de nada sirve') // "nada" saca 0.81 con otro artículo
+    expect(textos(salida)[0]).toContain('¿Ya se ve la imagen?')
+    expect(caso().articuloId).toBe('a-negro')
+  })
+
+  it('un "ok" solo tampoco cierra el caso', async () => {
+    await cliente('pantalla en negro')
+    expect(textos(await cliente('ok gracias'))[0]).toContain('¿Ya se ve la imagen?')
+    expect(caso().estado).toBe('bot')
+  })
+})
+
+describe('pasar a un asesor', () => {
+  it('ASESOR escala en cualquier momento, sin pedir datos', async () => {
+    await cliente('pantalla en negro')
+    const salida = await cliente('ASESOR')
+    expect(textos(salida)).toHaveLength(1)
+    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('El cliente pidió hablar con un asesor')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'cliente_lo_pidio' })
+    expect(registro.consultas.at(-1)).toMatchObject({ resultado: 'escalada', motor: 'palabra_clave' })
+  })
+
+  it('un artículo de nivel asesor da la respuesta corta, pide los datos y escala', async () => {
+    const salida = await cliente('me sale licencia caducada')
+    expect(textos(salida)).toEqual([
+      'La licencia venció. Eso lo revisa un asesor.',
+      expect.stringContaining('¿Con qué usuario entras a la plataforma?'),
+    ])
+    expect(registro.consultas[0]).toMatchObject({ resultado: 'escalada', articuloId: 'a-licencia' })
+    const final = await cliente('usuario123')
+    expect(final.find((s) => s.tipo === 'nota')!.texto).toContain('Datos pedidos (usuario de la plataforma): usuario123')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'requiere_persona' })
+  })
+
+  // De la prueba por WhatsApp: otro problema quedó guardado como "Código de pantalla".
+  it('si en vez de los datos cuenta otro problema, lo anota como problema y escala igual', async () => {
+    await cliente('me sale licencia caducada')
+    const salida = await cliente('la pantalla está en negro')
+    expect(textos(salida)).toEqual([expect.stringContaining('Te paso con un asesor')])
+    const nota = salida.find((s) => s.tipo === 'nota')!.texto
+    expect(nota).toContain('Lo que escribió el cliente: "me sale licencia caducada / la pantalla está en negro"')
+    expect(nota).toContain('Datos pedidos, sin respuesta: usuario de la plataforma.')
+    expect(salida.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'requiere_persona', articuloId: 'a-licencia' })
+  })
+
+  // En la búsqueda real "la pantalla está en la av. Amazonas" saca 0.75 con "La pantalla está en negro".
+  it('una respuesta que se parece poco a un artículo se guarda como dato', async () => {
+    await cliente('me sale licencia caducada')
+    const salida = await cliente('está donde no hay nada cerca') // "nada" saca 0.81
+    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain(
+      'Datos pedidos (usuario de la plataforma): está donde no hay nada cerca',
+    )
+  })
+
+  it('una foto como respuesta a los datos también escala', async () => {
+    await cliente('me sale licencia caducada')
+    const salida = await cliente('', 1)
+    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain(
+      'Datos pedidos (usuario de la plataforma): Envió un archivo en la conversación',
+    )
+    expect(caso().estado).toBe('escalado')
+  })
+
+  it('ASESOR mientras se esperan los datos escala sin volver a pedirlos', async () => {
+    await cliente('me sale licencia caducada')
+    const salida = await cliente('asesor')
+    expect(textos(salida)).toEqual([expect.stringContaining('Te paso con un asesor')])
+    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('Datos pedidos, sin respuesta')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'cliente_lo_pidio' })
+  })
+
+  it('sin artículo responde "no entendí" y al segundo intento escala', async () => {
+    expect(textos(await cliente('cuánto cuesta una pantalla nueva'))[0]).toContain('No estoy seguro')
+    expect(registro.consultas[0]).toMatchObject({ resultado: 'sin_respuesta' })
+    const salida = await cliente('quiero comprar otra')
+    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('no encontró una solución')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'sin_articulo' })
+    expect(registro.consultas[1]).toMatchObject({ resultado: 'escalada' })
+  })
+
+  it('si algo falla, avisa al cliente y escala', async () => {
+    deps.conocimiento.buscar = async () => {
+      throw new Error('sin conexión')
+    }
+    const errores: string[] = []
+    deps.registrarError = (m) => errores.push(m)
+    const salida = await cliente('pantalla en negro')
+    expect(textos(salida)[0]).toContain('Tuve un problema')
+    expect(salida.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'error_bot' })
+    expect(errores[0]).toContain('sin conexión')
+  })
+})
+
+describe('aclarar y menú', () => {
+  it('si dos artículos se parecen, pregunta cuál es', async () => {
+    const salida = await cliente('la pantalla no muestra nada')
+    expect(textos(salida)[0]).toContain('1. La pantalla no muestra contenido\n2. La pantalla está en negro')
+    expect(registro.consultas[0]).toMatchObject({ resultado: 'aclaracion' })
+    const paso = await cliente('2')
+    expect(textos(paso)[0]).toContain('Paso 1 de 2: Revisa que esté enchufada.')
+    expect(registro.consultas[0]).toMatchObject({ articuloId: 'a-negro' })
+  })
+
+  it('MENÚ muestra las categorías y una categoría con varios artículos ofrece elegir', async () => {
+    const menu = await cliente('menú')
+    expect(textos(menu)[0]).toContain('1. La pantalla está en negro\n2. La licencia está caducada')
+    const opciones = await cliente('1')
+    expect(textos(opciones)[0]).toContain('1. La pantalla está en negro\n2. La pantalla no muestra contenido')
+    const paso = await cliente('2')
+    expect(textos(paso)[0]).toBe('Presiona Home y OK dos veces.\n\n¿Ya sale el contenido?')
+  })
+})
+
+describe('casos y conversación', () => {
+  it('un saludo solo recibe el saludo, sin registrar consulta', async () => {
+    expect(textos(await cliente('Hola, buenas tardes'))[0]).toContain('soy el asistente de soporte')
+    expect(registro.consultas).toHaveLength(0)
+  })
+
+  it('no procesa dos veces el mismo mensaje', async () => {
+    await atenderMensaje({ id: 99, conversacionId: 7, inboxId: 2, texto: 'pantalla en negro', adjuntos: 0 }, deps)
+    await atenderMensaje({ id: 99, conversacionId: 7, inboxId: 2, texto: 'pantalla en negro', adjuntos: 0 }, deps)
+    expect(textos(salidas)).toHaveLength(1)
+  })
+
+  it('un agradecimiento después de resolver no abre un caso nuevo', async () => {
+    await cliente('pantalla en negro')
+    await cliente('sí')
+    const salida = await cliente('gracias!')
+    expect(salida).toEqual([{ tipo: 'estado', texto: 'resolved' }])
+    expect(registro.casos).toHaveLength(1)
+  })
+
+  it('si la conversación vuelve al bot después de un asesor, cierra el caso escalado y abre otro', async () => {
+    await cliente('ASESOR')
+    await cliente('pantalla en negro')
+    expect(registro.casos.map((c) => c.estado)).toEqual(['resuelto_asesor', 'bot'])
+  })
+
+  it('un caso sin actividad por mucho tiempo se da por abandonado', async () => {
+    await cliente('pantalla en negro')
+    ahora = new Date(ahora.getTime() + 25 * 60 * 60 * 1000)
+    await cliente('licencia caducada')
+    expect(registro.casos.map((c) => c.estado)).toEqual(['abandonado', 'bot'])
+    expect(caso().articuloId).toBe('a-licencia')
+  })
+
+  it('cuando un asesor resuelve la conversación, el caso queda resuelto por asesor', async () => {
+    await cliente('ASESOR')
+    await atenderCambioDeEstado(7, 'resolved', deps)
+    expect(caso()).toMatchObject({ estado: 'resuelto_asesor' })
+  })
+
+  it('una foto sin texto recibe el mensaje de "solo texto"', async () => {
+    expect(textos(await cliente('', 1))[0]).toContain('solo puedo leer mensajes de texto')
+  })
+})
+
+describe('avisos', () => {
+  const aviso = (ambito: string, categoriaId: string | null = null): Aviso => ({ mensaje: `Aviso ${ambito}`, ambito, categoriaId })
+
+  it('el bot informa el aviso antes de los pasos, una sola vez por caso', async () => {
+    preparar([aviso('pantalla')])
+    const salida = await cliente('pantalla en negro')
+    expect(textos(salida)[0]).toBe('Aviso pantalla')
+    expect(textos(salida)).toHaveLength(2)
+  })
+
+  it('avisoQueAplica: por categoría, por ámbito o general', () => {
+    const negro = ARTICULOS[0]!
+    expect(avisoQueAplica([aviso('plataforma')], negro)).toBeNull()
+    expect(avisoQueAplica([aviso('general')], negro)?.ambito).toBe('general')
+    expect(avisoQueAplica([aviso('plataforma', 'cat-negro')], negro)?.ambito).toBe('plataforma')
+    expect(avisoQueAplica([aviso('pantalla', 'otra')], negro)).toBeNull()
+    expect(avisoQueAplica([aviso('pantalla'), aviso('general')], null)?.ambito).toBe('general')
+  })
+})

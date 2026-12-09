@@ -26,3 +26,47 @@ export function leerConfigSupabase(): ConfigSupabase {
   }
   return { url, claveServidor: requerida('SUPABASE_SERVICE_ROLE_KEY') }
 }
+
+export interface ConfigChatwoot {
+  url: string
+  cuentaId: string
+  tokenBot: string
+  // Secreto del Agent Bot: verifica X-Chatwoot-Signature.
+  secretoWebhook?: string
+  // Clave aleatoria al final de la URL del webhook: /webhooks/chatwoot/<clave>.
+  claveRutaWebhook?: string
+}
+
+export interface ConfigBot {
+  supabase: ConfigSupabase
+  chatwoot: ConfigChatwoot
+  puerto: number
+}
+
+function opcional(nombre: string): string | undefined {
+  return process.env[nombre]?.trim() || undefined
+}
+
+export function leerConfigChatwoot(): ConfigChatwoot {
+  const secretoWebhook = opcional('CHATWOOT_WEBHOOK_SECRET')
+  const claveRutaWebhook = opcional('CLAVE_RUTA_WEBHOOK')
+  if (!secretoWebhook && !claveRutaWebhook) {
+    throw new ErrorDeConfiguracion('Llena CHATWOOT_WEBHOOK_SECRET o CLAVE_RUTA_WEBHOOK en bot/.env.')
+  }
+  if (claveRutaWebhook && !/^[A-Za-z0-9_-]{32,}$/.test(claveRutaWebhook)) {
+    throw new ErrorDeConfiguracion('CLAVE_RUTA_WEBHOOK debe tener 32 caracteres o más (letras, números, - o _).')
+  }
+  return {
+    url: requerida('CHATWOOT_URL').replace(/\/+$/, ''),
+    cuentaId: requerida('CHATWOOT_ACCOUNT_ID'),
+    tokenBot: requerida('CHATWOOT_BOT_TOKEN'),
+    secretoWebhook,
+    claveRutaWebhook,
+  }
+}
+
+export function leerConfigBot(): ConfigBot {
+  const puerto = Number(opcional('PUERTO') ?? 3002)
+  if (!Number.isInteger(puerto) || puerto <= 0) throw new ErrorDeConfiguracion('PUERTO no es un número válido.')
+  return { supabase: leerConfigSupabase(), chatwoot: leerConfigChatwoot(), puerto }
+}

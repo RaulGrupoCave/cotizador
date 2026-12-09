@@ -8,6 +8,9 @@
     "node": ">=22.18"
   },
   "scripts": {
+    "bot:dev": "node --env-file-if-exists=.env --watch src/index.ts",
+    "bot:iniciar": "node --env-file-if-exists=.env src/index.ts",
+    "bot:probar": "node --env-file-if-exists=.env src/simulador.ts",
     "probar:supabase": "node --env-file-if-exists=.env src/probar-supabase.ts",
     "contenido:revisar": "node src/contenido/cli.ts revisar",
     "contenido:cargar": "node --env-file-if-exists=.env src/contenido/cli.ts cargar",

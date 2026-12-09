@@ -289,7 +289,7 @@ Permite que el bot sepa **quién escribe y qué pantalla tiene**, para dar solo 
 
 ## Fase 1 — Base de datos
 
-Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09). Falta exponer el esquema `soporte` en la API.
+Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09) y el esquema `soporte` ya está expuesto en la API.
 
 - [x] Instalar Supabase CLI (2.114.0) y crear `supabase/` (`supabase init`).
 - [x] Migración 1: esquema `soporte`, extensiones, grupo A.
@@ -301,8 +301,8 @@ Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09
 - [x] Probar `buscar_articulos` con frases con errores de tipeo y sin tildes (en local).
 - [x] Enlazar el proyecto (`supabase link`, lo hizo el usuario).
 - [x] Aplicar las migraciones y el seed real a Supabase (`supabase db push --include-seed`, lo hizo el usuario). Comprobado con `supabase migration list`: las 4 están en remoto; 10 tablas, 1 artículo, 15 frases, 3 pasos.
-- [ ] Agregar `soporte` en Supabase → Project Settings → Data API → *Exposed schemas* y **guardar** (lo hace el usuario). El usuario lo intentó el 2026-12-09, pero la API sigue respondiendo `PGRST106 Invalid schema: soporte` ("Only the following schemas are exposed: public, graphql_public").
-- [ ] Comprobar con `pnpm probar:supabase`: debe leer `soporte.articulos` y devolver `PAN-001` en la búsqueda de prueba.
+- [x] Agregar `soporte` en Supabase → Project Settings → Data API → *Exposed schemas* y **guardar** (lo hizo el usuario, 2026-12-09).
+- [x] Comprobar con `pnpm probar:supabase`: lee `soporte.articulos` y devuelve `PAN-001` (0.80) en la búsqueda de prueba.
 
 **Listo cuando:** las migraciones corren en limpio y `buscar_articulos('la pantaya no prende')` devuelve el artículo correcto.
 
@@ -317,7 +317,7 @@ Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09
   - `pnpm contenido:revisar`: revisa el formato de los archivos, sin tocar la base.
   - `pnpm contenido:cargar`: crea los artículos nuevos como `borrador`. Con `--actualizar` guarda los cambios de los que ya existen (sin cambiar su estado); con `--ensayo` solo muestra qué haría.
   - `pnpm contenido:publicar CÓDIGO --revisado-por "Nombre"`: pasa a `publicado` y anota quién lo aprobó.
-  - Probado contra una copia local (Postgres + PostgREST): crear, publicar, actualizar y errores. **Falta correrlo contra Supabase real**: necesita el esquema `soporte` expuesto (Fase 1).
+  - Probado contra una copia local (Postgres + PostgREST): crear, publicar, actualizar y errores. Corrido contra Supabase real el 2026-12-09: `--ensayo` dijo "sin cambios" en 4 artículos y con `--actualizar` se guardó la respuesta corta nueva de `PAN-003`.
 - [ ] Revisión por la persona responsable; pasar a `publicado` solo lo aprobado. Los 5 actuales ya están publicados para pruebas: al aprobarlos, `pnpm contenido:publicar` deja anotado quién los revisó.
 - [x] `supabase/seed/04_configuracion.sql`: las 7 claves de `configuracion` con textos de sistema redactados por el agente (falta revisión del negocio). `horario_atencion` queda sin definir.
 - [x] Enviar el seed 04 a Supabase (`supabase db push --include-seed`, lo hizo el usuario). Comprobado con `--dry-run`: el remoto está al día.
@@ -326,17 +326,23 @@ Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09
 
 ## Fase 3 — Bot conectado a Chatwoot local
 
-- [ ] Crear `bot/` (pnpm, TypeScript, Vitest), tomando de la v1 el cliente de Chatwoot, la verificación del webhook y el servidor HTTP.
-- [ ] Levantar Chatwoot local (`GrupoCave\chatwoot-local`, `docker compose up -d`).
-- [ ] Crear el Agent Bot **"Soporte"** y una bandeja de prueba tipo sitio web, **nuevos**; no tocar el bot "Cotizador". Puerto del bot: `3002`.
-- [ ] Recibir mensajes: filtrar eventos, idempotencia con `mensajes_procesados`, cola por conversación.
-- [ ] Abrir o recuperar el `caso` de la conversación.
-- [ ] Flujo completo: aviso activo → buscar artículo → pasos uno por uno → "¿funcionó?" → cerrar o escalar.
-- [ ] Pasar a asesor: nota privada con el resumen + estado `open`. El bot deja de escribir.
-- [ ] Palabras que siempre funcionan: `ASESOR`, `MENÚ`.
-- [ ] Registrar cada consulta en `consultas`.
-- [ ] Simulador por consola (como `pnpm bot:probar` de la v1) para probar sin Chatwoot.
-- [ ] Pruebas de `conversacion/` (funciones puras).
+- [x] Crear `bot/` (pnpm, TypeScript, Vitest), tomando de la v1 el cliente de Chatwoot, la verificación del webhook y el servidor HTTP. Servidor: `pnpm bot:dev` (puerto 3002, `GET /salud`, `POST /webhooks/chatwoot`).
+- [x] Levantar Chatwoot local (`GrupoCave\chatwoot-local`, `docker compose up -d`).
+- [x] Crear el Agent Bot **"Soporte"** y una bandeja de prueba tipo sitio web, **nuevos**; no tocar el bot "Cotizador". Puerto del bot: `3002`. Bot 2 y bandeja "Soporte Web pruebas" (3); el webhook va firmado con el secreto del bot.
+- [x] Recibir mensajes: filtrar eventos, idempotencia con `mensajes_procesados`, cola por conversación.
+- [x] Abrir o recuperar el `caso` de la conversación.
+- [x] Flujo completo: aviso activo → buscar artículo → pasos uno por uno → "¿funcionó?" → cerrar o escalar.
+- [x] Pasar a asesor: nota privada con el resumen + estado `open`. El bot deja de escribir.
+- [x] Palabras que siempre funcionan: `ASESOR`, `MENÚ`.
+- [x] Registrar cada consulta en `consultas`.
+- [x] Simulador por consola (`pnpm bot:probar`) para probar sin Chatwoot: lee los artículos de Supabase y guarda casos y consultas en memoria.
+- [x] Pruebas de `conversacion/` (funciones puras) y del flujo completo con dobles (`pnpm test`).
+
+- [x] `supabase/seed/05_textos_del_bot.sql`: textos de sistema nuevos (resuelto, sí/no, aclaración, menú, pedir datos, error). **Falta enviarlo a Supabase** (`supabase db push --include-seed`); mientras tanto el bot usa los mismos textos de respaldo.
+- [x] Probado en el widget contra una copia local de la base: el bot da el paso 1 y `ASESOR` deja la conversación en "Abiertas" con la nota.
+- [x] Probar desde el teléfono por WhatsApp (lo hizo el usuario, 2026-12-09): 7 conversaciones, los 5 artículos. El bot encontró el artículo correcto o preguntó entre dos en todas; dejó ver 2 fallas (ver MEMORY.md). La bandeja "Cotizador bot pruebas" sigue usando el bot "Soporte"; al terminar las pruebas hay que devolverla a "Cotizador" (comando en MEMORY.md).
+- [x] Arreglos tras la prueba por WhatsApp (2026-12-09): el caso solo se cierra con una confirmación clara de que se resolvió; los datos para el asesor se piden en un solo mensaje y la siguiente respuesta pasa la conversación al asesor; un problema escrito en vez de los datos no se guarda como dato; `PAN-003` ya no repite la solución. Probado con `pnpm test` (113 pruebas) y con el simulador contra Supabase real.
+- [ ] Correr el bot contra Supabase real. El esquema ya está expuesto y el simulador (`pnpm bot:probar`) ya funciona contra Supabase real; falta reiniciar el bot: el que está en el puerto 3002 sigue con el código anterior y contra la copia local.
 
 **Listo cuando:** en el widget de prueba, un problema con artículo se resuelve con el bot, y uno sin artículo llega a "Abiertas" con la nota para el asesor.
 
