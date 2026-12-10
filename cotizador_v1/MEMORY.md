@@ -51,6 +51,10 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 - [ ] ¿El nombre del vendedor/asesor debe aparecer en el PDF?
 - [ ] ¿Pedir teléfono y correo del cliente para abrir WhatsApp/correo directo a su contacto?
 - [ ] Dónde se va a publicar (dominio / hosting).
+- [ ] Bot: datos de **Duocell** y **Positronics** (RUC, dirección, teléfono, correo, logo, color) y sus prefijos de numeración (hoy `DC` y `PS`, supuestos). Razón social tomada del sistema: Duocell S.A. y Positronics S.A.
+- [ ] Bot: ¿cada empresa tiene su propia lista de productos? Hoy las 4 listas son el mismo catálogo. ¿Los precios del sistema son sin IVA? (se asume que sí).
+- [ ] Bot: formato de la cotización (el usuario lo va a enviar).
+- [ ] App de producción automatix.com.ec (**plan en espera**): el código PHP, la base de datos y el hosting los mantiene **otra persona** (no el usuario; confirmado el 2026-12-09). La API del bot ([plan-api-automatix.md](plan-api-automatix.md)) depende de que esa persona la haga o dé acceso. Falta saber si hay copia de prueba (staging).
 - [ ] Bot de WhatsApp: ¿se paga un plan de Chatwoot Cloud (para tener bandeja de asesores) o se queda con Meta directo? Con Meta directo, ¿quién atiende cuando el cliente escribe `ASESOR`?
 
 ## Bot de WhatsApp: por qué no se pudo probar con Chatwoot Cloud (2026-12-08)
@@ -64,6 +68,49 @@ El código del bot (`servidor/`) está en la rama `docs/plan-chatwoot` (commit "
 - **Riesgo que se evitó:** con el bot asignado, las conversaciones nuevas de clientes reales quedaban en "Pendientes" sin respuesta. Por eso el bot se **desconectó** de la bandeja Raume WhatsApp; el bot "Cotizador" sigue creado en Chatwoot pero sin bandeja.
 - **Decisión del usuario:** conectar el bot **directo a la WhatsApp Cloud API de Meta**, sin Chatwoot. Así se probó con éxito el mismo día usando el número de prueba de Meta (+1 555 158 4194), con un webhook solo para ese número. El webhook de la app de Meta "PRUEBA AUTOMATICA" sigue apuntando a Chatwoot para el número de Raume: **no cambiarlo** sin decidirlo.
 - **Para volver a Chatwoot:** activar un plan de pago en Chatwoot Cloud o pedir a su soporte que habilite la API, o instalar Chatwoot en un servidor propio. No hay que cambiar código: el canal Chatwoot sigue en `servidor/` y se activa con `CHATWOOT_URL`.
+
+## Bot de WhatsApp con Chatwoot propio (2026-12-09)
+
+- Prueba completa aprobada: Meta → Chatwoot en Docker (`GrupoCave\chatwoot-local`, fuera del repo) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en `plan-chatwoot-selfhost.md`.
+- **Decisión del usuario:** el bot **no** edita cantidades. Si el cliente se equivoca, escribe *CANCELAR* y empieza una cotización *NUEVA*.
+- **Error esperable (aceptado, no corregir):** si el cliente escribe "cambia el roll-up a 3", el bot **suma** 3 a lo que ya había. En la prueba, 3,5 + 3 dio 6,5 roll-ups y el total salió mal. El cliente lo ve en el resumen antes del *SÍ* y ahí puede cancelar. También se aceptan decimales en cualquier producto (ej. 3,5 roll-ups).
+- **Corregido el 2026-12-09** (rama `docs/plan-chatwoot`, con pruebas en `servidor.test.ts`, todavía sin commit):
+  - Cantidad cuando el nombre del producto tiene números: "5 tira led de 5 metros" → 5. Regla: el número escrito antes del producto es la cantidad.
+  - *NUEVA* seguida de productos empieza otra cotización con esos productos.
+  - *PRODUCTO* en singular (y "ver productos", "lista de productos") muestra la lista.
+
+## App de cotizaciones en producción (automatix.com.ec/cotizaciones), revisada el 2026-12-09
+
+Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. Se revisó con la sesión del usuario, solo leyendo:
+- **4 empresas** (Duocell, Duoprint, Positronics, Tech Led), no 2 como el bot.
+- **API de productos:** `api/buscar.php?tipo=productos&q=` devuelve JSON `id, codigo, nombre, descripcion, precio`. Solo funciona con la sesión del navegador (401 sin ella), devuelve máximo 15 resultados y no dice empresa, unidad ni IVA. No hay búsqueda de clientes (`tipo=clientes` devuelve una lista vacía).
+- **Cotización nueva:** formulario POST multipart a `cotizacion_nueva.php`. El cliente se escribe a mano (nombre, ruc, dirección, teléfono, email). Cada ítem lleva descripción, detalle, cantidad, precio, descuento % y precio especial. También forma de pago, fechas de emisión y validez, IVA, observaciones, términos, fotos y documentos.
+- **Conclusión:** no hay una API que el bot pueda usar sin la contraseña de una persona. Para conectarlos hace falta una API con clave en el sistema PHP. Pendiente: saber quién tiene el código y el servidor. Plan en [plan-api-automatix.md](plan-api-automatix.md).
+- **Descartado:** que el bot entre con el usuario y contraseña de una persona y llene el formulario web. Se rompe con cualquier cambio en la página y obliga a guardar una contraseña real.
+- **Diferencias con el bot actual:**
+  - El sistema tiene descuento % y precio especial **por producto**. El bot solo maneja el precio de lista, sin descuentos.
+  - La numeración la lleva el sistema.
+  - El sistema guarda además forma de pago, fechas, observaciones y términos.
+- **Problemas de seguridad vistos de paso** (avisar a quien mantiene el sistema):
+  - La búsqueda de productos mete `p.nombre` en la página con `innerHTML` sin escaparlo (posible XSS).
+  - `q=%%` se pasa al `LIKE` sin escapar.
+  - No se vio un token CSRF en el formulario de cotización.
+- **Credenciales:** el usuario escribió su contraseña de producción en el chat del 2026-12-09. Se le recomendó cambiarla. **Nunca** guardar credenciales en este repo ni en la memoria.
+- **Lista de productos extraída el 2026-12-10** en `datos/productos-automatix-2026-12-10.csv`. La página `cotizacion_nueva.php` no trae los productos en su código: se sacaron con el buscador del propio formulario, usando la sesión del usuario y combinaciones de 2 a 4 letras. Resultado: **92 productos**, todos con código `GD-xxx`. El buscador no dice a qué empresa pertenece cada producto (parece un solo catálogo para las 4 empresas). Faltan los IDs 17, 38, 62–64, 82, 92, 97 y 99–102 (probablemente borrados o inactivos). Las descripciones muy largas de mantenimiento quedaron resumidas en el CSV.
+- **Al revisar el sistema:** no probar rutas adivinadas (el sistema de permisos lo bloquea como acceso no autorizado). Solo usar lo que la app muestra o lo que diga quien la mantiene.
+
+## Bot: listas de productos por empresa (2026-12-10)
+
+Cambios en la rama `docs/plan-chatwoot` (carpeta `cotizador-bot-whatsapp`), todavía sin commit.
+
+- **Decisión del usuario:** el plan de la API de automatix ([plan-api-automatix.md](plan-api-automatix.md)) queda **en espera**. El bot toma los productos del catálogo sacado del sistema.
+- **Decisión del usuario:** el bot cotiza para las **4 empresas** del grupo. Al empezar, **la persona que cotiza elige la empresa**: 1 Duocell, 2 DuoPrint, 3 Positronics, 4 TechLed (número o nombre). *NUEVA* vuelve a preguntar.
+- Si se escriben productos antes de elegir la empresa, el bot los guarda y los agrega apenas se elige.
+- Las listas están en `servidor/listas_productos/lista_producto_<empresa>.csv` (lee `servidor/catalogo.ts`). Las 4 son copias del mismo catálogo de 92 productos `GD-xxx`; cuando una empresa tenga su lista propia, se reemplaza solo su archivo. Se editan con Excel; columnas `codigo`, `nombre`, `precio` (sin IVA) y opcionales `unidad` y `grava_iva`. Al cambiarlas hay que reiniciar el bot. Si una lista está mal, el bot no arranca y dice el archivo y la fila.
+- El archivo de origen del usuario es `datos/lista_productos.csv` (antes `datos/productos-automatix-2026-12-10.csv`).
+- **La app web no cambia:** sigue con DuoPrint y TechLed y sus productos de ejemplo de `src/config/precios/`. Duocell y Positronics están en `src/config/empresas.ts`, pero solo en `EMPRESAS_BOT`.
+- La lista *PRODUCTOS* se manda en varios mensajes (WhatsApp corta en 4096 caracteres).
+- Si varios productos empatan, gana el que tiene los números escritos: "pantalla lg 55 uh7n" elige la de 55", no la de 65".
 
 ## Limitaciones conocidas de la v1
 

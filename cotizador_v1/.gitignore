@@ -26,5 +26,6 @@ dist-ssr
 # Claves de Api
 .env
 
-# Base de datos del bot de WhatsApp (numeración, borradores)
+# Base de datos
 servidor/datos/
+datos/
