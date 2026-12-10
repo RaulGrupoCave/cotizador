@@ -14,7 +14,7 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 
 ```
 [Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades]
-        → [4. Asesor y forma de pago] → [5. Previsualización y totales]
+        → [4. Asesor, pago y descripción] → [5. Previsualización y totales]
         → [6. Generar PDF: descargar / compartir]
                                          ↓
                                   [Historial en el dispositivo]
@@ -85,7 +85,9 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - [x] **Descargar**; **WhatsApp** y **correo**: en celular abren el menú Compartir del sistema con el PDF adjunto; en computadora descargan el PDF y abren WhatsApp Web / el programa de correo con el mensaje listo.
 - [x] Nombre de archivo según AGENTS.md.
 - [x] (2026-12-10) **Nuevo diseño del PDF**, igual al del sistema del grupo, para la app y el bot: logo + datos de la empresa con el correo del asesor; franja COTIZACIÓN con el número; cliente (nombre, RUC/cédula, dirección, correo) junto a fecha de emisión, válida hasta, forma de pago y ejecutivo; tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; totales con franja TOTAL USD; pie con los datos del asesor y el nombre del cliente; franja gris con número, fecha y hora.
-- [x] (2026-12-10) App web: card 3 "Asesor y forma de pago" (nombre y correo obligatorios, se recuerda en el dispositivo; forma de pago "Contado" por defecto). Bot: toma el asesor de `EJECUTIVO_*` en `servidor/.env` y usa "Contado".
+- [x] (2026-12-10) App web: card 3 "Asesor y forma de pago" (nombre y correo obligatorios, se recuerda en el dispositivo; forma de pago "Contado" por defecto). Bot: usa "Contado"; el asesor lo pide en la conversación (ver abajo).
+- [x] (2026-12-10) **Descripción** general y opcional de la cotización (app web: card 3; bot: después del correo), en el PDF debajo de los totales.
+- [x] (2026-12-10) Bot: pide nombre y correo del asesor la primera vez y los recuerda por contacto (*MIS DATOS* para cambiarlos).
 - [x] (2026-12-10) Validez 30 días y fechas/hora en zona de Ecuador (`dd/mm/aaaa`).
 - [ ] Confirmar con el negocio la numeración (¿formato del sistema `DUO-0088`?) y el texto de condiciones por empresa — ver MEMORY.md.
 - [ ] Probar WhatsApp y correo en un Android y un iPhone reales.
