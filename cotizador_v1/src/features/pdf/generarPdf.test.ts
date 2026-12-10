@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { EMPRESAS } from '../../config/empresas'
-import { PRODUCTOS_DUOPRINT } from '../../config/precios/duoprint'
+import { buscarEmpresa } from '../../config/empresas'
+import { obtenerProductos } from '../../config/precios'
 import { calcularCotizacion } from '../../domain/calculos'
 import type { CotizacionLista } from '../../domain/tipos'
 import { formatearNumero } from '../../storage/numeracion'
 import { generarPdfCotizacion, nombreArchivoPdf } from './generarPdf'
 
-const empresa = EMPRESAS[0]
+const empresa = buscarEmpresa('duoprint')!
+const PRODUCTOS_DUOPRINT = obtenerProductos('duoprint')
 const { lineas, totales } = calcularCotizacion(
   [
     { producto: PRODUCTOS_DUOPRINT[2], cantidad: 2.5 },

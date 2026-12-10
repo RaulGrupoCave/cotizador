@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { EMPRESAS } from '../src/config/empresas'
+import { buscarEmpresa, EMPRESAS } from '../src/config/empresas'
 import { abrirAlmacen, VIGENCIA_BORRADOR_MS } from './almacen'
 import { etiquetaConversacion, procesarEvento, procesarMensaje, type EventoChatwoot } from './bot'
 import type { Mensajero } from './mensajero'
@@ -7,12 +7,13 @@ import { responder, type Borrador } from './conversacion'
 import { numeroWhatsapp } from './cotizar'
 import { calcularFirma, firmaValida, mismoTexto } from './firma'
 import { createHmac } from 'node:crypto'
-import { cantidadDe, interpretarPedidos, todosLosProductos } from './interpretar'
+import { cargarCatalogos, leerListaProductos, obtenerProductos } from './catalogo'
+import { cantidadDe, catalogoDe, interpretarPedidos } from './interpretar'
 import { conversacionDeWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
 
 // Datos de prueba ficticios (nunca datos reales de clientes).
 const RUC_PRUEBA = '1710034065001'
-const catalogo = todosLosProductos()
+const catalogo = catalogoDe('duocell')
 
 describe('firma del webhook', () => {
   const secreto = 'secreto-de-prueba'
@@ -39,23 +40,52 @@ describe('firma del webhook', () => {
   })
 })
 
+describe('listas de productos (CSV)', () => {
+  it('lee las 4 listas: una por empresa, con los precios en centavos', () => {
+    expect(cargarCatalogos()).toEqual(EMPRESAS.map((e) => ({ empresaId: e.id, productos: 92 })))
+    const instalacion = obtenerProductos('techled').find((p) => p.codigo === 'GD-003')
+    expect(instalacion).toEqual({ codigo: 'GD-003', nombre: 'Servicio de Instalación', unidad: 'unidad', precioCentavos: 25000, gravaIva: true })
+  })
+
+  it('acepta comillas, coma decimal, columnas extra y el ";" final de Excel', () => {
+    const csv = 'id;codigo;nombre;precio;unidad;grava_iva;\r\n1;A-1;"Pantalla 55"" LG; exterior";1500,5;m²;no;\r\n2;A-2;Visita;$50;;;\r\n'
+    expect(leerListaProductos(csv)).toEqual([
+      { codigo: 'A-1', nombre: 'Pantalla 55" LG; exterior', unidad: 'm²', precioCentavos: 150050, gravaIva: false },
+      { codigo: 'A-2', nombre: 'Visita', unidad: 'unidad', precioCentavos: 5000, gravaIva: true },
+    ])
+  })
+
+  it('dice qué archivo y fila corregir', () => {
+    expect(() => leerListaProductos('codigo;nombre\nA;B', 'x.csv')).toThrow('x.csv: falta la columna "precio"')
+    expect(() => leerListaProductos('codigo;nombre;precio\nA;B;1.500,00', 'x.csv')).toThrow('x.csv, fila 2: precio no válido')
+    expect(() => leerListaProductos('codigo;nombre;precio\nA;B;1\na;C;2', 'x.csv')).toThrow('fila 3: el código a está repetido')
+    expect(() => leerListaProductos('codigo;nombre;precio\n', 'x.csv')).toThrow('no tiene productos')
+  })
+})
+
 describe('interpretar pedidos (sin IA)', () => {
   const codigos = (texto: string) =>
     interpretarPedidos(texto, catalogo).map((p) => ({ cantidad: p.cantidad, codigos: p.candidatos.map((c) => c.producto.codigo) }))
 
   it('entiende productos y cantidades en una frase', () => {
-    expect(codigos('dame la cotización de 2 roll-ups para Ferretería López')).toEqual([{ cantidad: 2, codigos: ['DP-005'] }])
-    expect(codigos('2,5 m2 de lona y 3 viniles')).toEqual([
-      { cantidad: 2.5, codigos: ['DP-003'] },
-      { cantidad: 3, codigos: ['DP-004'] },
+    expect(codigos('dame la cotización de 2 servicios de instalación para Ferretería López')).toEqual([{ cantidad: 2, codigos: ['GD-003'] }])
+    expect(codigos('3 visitas técnicas y un letrero híbrido')).toEqual([
+      { cantidad: 3, codigos: ['GD-013'] },
+      { cantidad: 1, codigos: ['GD-005'] },
     ])
-    expect(codigos('dos tarjetas')).toEqual([{ cantidad: 2, codigos: ['DP-001'] }])
+    expect(codigos('dos licencias anuales tekus')).toEqual([{ cantidad: 2, codigos: ['GD-032'] }])
   })
 
-  it('acepta el código del producto y no confunde números del nombre con la cantidad', () => {
-    expect(codigos('DP-005 x 4')).toEqual([{ cantidad: 4, codigos: ['DP-005'] }])
-    const rollup = catalogo.filter((c) => c.producto.codigo === 'DP-005')
-    expect(cantidadDe('roll-up 80 x 200', rollup)).toBe(1)
+  it('acepta el código del producto', () => {
+    expect(codigos('GD-005 x 4')).toEqual([{ cantidad: 4, codigos: ['GD-005'] }])
+    expect(codigos('gd-100')).toEqual([{ cantidad: 1, codigos: ['GD-100'] }])
+  })
+
+  it('el tamaño escrito elige la pantalla y no se confunde con la cantidad', () => {
+    expect(codigos('2 pantallas lg 55 uh7n')).toEqual([{ cantidad: 2, codigos: ['GD-015'] }])
+    expect(codigos('pantalla lg 65 uh7n')).toEqual([{ cantidad: 1, codigos: ['GD-031'] }])
+    const pantalla55 = catalogo.filter((c) => c.producto.codigo === 'GD-015')
+    expect(cantidadDe('pantallas lg 55 uh7n x 3', pantalla55)).toBe(3)
   })
 
   it('nunca inventa productos', () => {
@@ -77,48 +107,81 @@ function conversar(...mensajes: string[]) {
 const textoDe = (r: ReturnType<typeof responder>) => r.acciones.map((a) => ('texto' in a ? a.texto : a.tipo)).join('\n')
 
 describe('conversación paso a paso', () => {
-  it('saluda si no entiende el primer mensaje', () => {
-    expect(textoDe(conversar('hola'))).toContain('asistente de cotizaciones')
+  it('saluda y pregunta la empresa (1 a 4)', () => {
+    const t = textoDe(conversar('hola'))
+    expect(t).toContain('¿Para qué empresa es la cotización?')
+    expect(t).toContain('1) Duocell\n2) DuoPrint\n3) Positronics\n4) TechLed')
+    expect(conversar('hola').borrador?.paso).toBe('empresa')
+  })
+
+  it('elige la empresa por número o por nombre', () => {
+    expect(conversar('3').borrador?.empresaId).toBe('positronics')
+    expect(conversar('es para tech led').borrador?.empresaId).toBe('techled')
+    expect(conversar('duocell').borrador?.paso).toBe('productos')
+    expect(conversar('9').borrador?.empresaId).toBeUndefined()
   })
 
   it('completa una cotización y pide confirmación antes de generar', () => {
-    const r = conversar('2 roll-up', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Av. Siempre Viva 123, Quito')
+    const r = conversar('1', '2 servicio de instalación', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Av. Siempre Viva 123, Quito')
     expect(r.borrador?.paso).toBe('confirmar')
-    expect(textoDe(r)).toContain('Responde *SÍ*')
-    expect(textoDe(r)).toContain('$149,50') // 2 × $65,00 + IVA 15 %
+    expect(textoDe(r)).toContain('Resumen de la cotización — Duocell')
+    expect(textoDe(r)).toContain('$575,00') // 2 × $250,00 + IVA 15 %
     const final = responder(r.borrador, 'Sí')
     expect(final.acciones).toEqual([{ tipo: 'generar' }])
   })
 
+  it('si escribe productos antes de elegir la empresa, los agrega al elegirla', () => {
+    const antes = conversar('2 servicios de instalación')
+    expect(antes.borrador?.paso).toBe('empresa')
+    expect(textoDe(antes)).toContain('enseguida agrego esos productos')
+    const r = responder(antes.borrador, '4')
+    expect(r.borrador?.empresaId).toBe('techled')
+    expect(r.borrador?.items).toEqual([{ codigo: 'GD-003', cantidad: 2 }])
+    expect(textoDe(r)).toContain('Cotización de *TechLed*')
+  })
+
   it('rechaza una cédula inválida y acepta consumidor final', () => {
-    const malo = conversar('1 lona', 'listo', 'Juan Prueba', '1234567890')
+    const malo = conversar('1', '1 visita técnica', 'listo', 'Juan Prueba', '1234567890')
     expect(malo.borrador?.paso).toBe('identificacion')
     expect(textoDe(malo)).toContain('Cédula no válida')
     const bueno = responder(malo.borrador, 'consumidor final')
     expect(bueno.borrador?.cliente.identificacion).toBe('9999999999999')
   })
 
-  it('no mezcla empresas en una cotización', () => {
-    const otro = catalogo.find((c) => c.empresaId !== 'duoprint')!
-    const r = conversar('1 lona', `1 ${otro.producto.codigo}`)
-    expect(r.borrador?.items).toEqual([{ codigo: 'DP-003', cantidad: 1 }])
-    expect(textoDe(r)).toContain('una sola empresa')
-  })
-
   it('pregunta con opciones numeradas si el producto es ambiguo', () => {
-    const r = conversar('3 impreso')
-    if (r.borrador?.paso === 'elegir') {
-      const elegido = responder(r.borrador, '1')
-      expect(elegido.borrador?.items[0]?.cantidad).toBe(3)
-    } else {
-      expect(r.borrador?.items[0]?.cantidad).toBe(3)
-    }
+    const r = conversar('2', '3 pauta publicitaria')
+    expect(r.borrador?.paso).toBe('elegir')
+    expect(textoDe(r)).toContain('1) Pauta Publicitaria en Tótems — $250,00')
+    const elegido = responder(r.borrador, '1')
+    expect(elegido.borrador?.items).toEqual([{ codigo: 'GD-001', cantidad: 3 }])
   })
 
   it('palabras clave: asesor, cancelar y nueva', () => {
-    expect(conversar('1 lona', 'quiero un asesor').acciones[0].tipo).toBe('humano')
-    expect(conversar('1 lona', 'cancelar').borrador).toBeNull()
-    expect(conversar('1 lona', 'nueva').borrador?.items).toEqual([])
+    expect(conversar('1', '1 visita técnica', 'quiero un asesor').acciones[0].tipo).toBe('humano')
+    expect(conversar('1', '1 visita técnica', 'cancelar').borrador).toBeNull()
+    const nueva = conversar('1', '1 visita técnica', 'nueva')
+    expect(nueva.borrador?.items).toEqual([])
+    expect(nueva.borrador?.paso).toBe('empresa')
+  })
+
+  it('NUEVA seguida de productos pregunta la empresa y luego los agrega', () => {
+    const r = conversar('1', '1 visita técnica', 'nueva 2 servicio de instalación y 3 visitas técnicas', '2')
+    expect(r.borrador?.empresaId).toBe('duoprint')
+    expect(r.borrador?.items).toEqual([
+      { codigo: 'GD-003', cantidad: 2 },
+      { codigo: 'GD-013', cantidad: 3 },
+    ])
+    expect(textoDe(r)).not.toContain('No encontré')
+  })
+
+  it('PRODUCTOS: pide la empresa primero y luego manda la lista en varios mensajes cortos', () => {
+    expect(textoDe(conversar('Productos'))).toContain('Primero elige la empresa')
+    const r = conversar('1', 'ver productos')
+    expect(r.acciones.length).toBeGreaterThan(1)
+    for (const a of r.acciones) expect('texto' in a && a.texto.length).toBeLessThanOrEqual(4096)
+    expect(textoDe(r)).toContain('Productos de Duocell')
+    expect(textoDe(r)).toContain('(GD-100)')
+    expect(textoDe(r)).toContain('Precios sin IVA')
   })
 })
 
@@ -132,7 +195,8 @@ describe('almacén', () => {
     expect(almacen.siguienteConsecutivo('duoprint')).toBe(1)
     expect(almacen.siguienteConsecutivo('duoprint')).toBe(2)
     expect(almacen.siguienteConsecutivo('techled')).toBe(1)
-    expect(numeroWhatsapp(EMPRESAS[0], 2)).toBe('DP-W-000002')
+    expect(numeroWhatsapp(buscarEmpresa('duoprint')!, 2)).toBe('DP-W-000002')
+    expect(numeroWhatsapp(buscarEmpresa('duocell')!, 1)).toBe('DC-W-000001')
 
     almacen.guardarBorrador(5, { paso: 'productos', items: [], cliente: {} })
     expect(almacen.leerBorrador(5)).not.toBeNull()
@@ -165,7 +229,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     const almacen = abrirAlmacen(':memory:')
     const mensajero = crearMensajero()
     const deps = { almacen, mensajero, carpetaPublica: 'public' }
-    const mensajes = ['2 roll-up', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Quito', 'si']
+    const mensajes = ['2', '2 servicio de instalación', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Quito', 'si']
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m), deps)
 
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(1)
@@ -196,7 +260,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     const mensajero = crearMensajero()
     mensajero.enviarPdf.mockRejectedValue(new Error('caído'))
     const deps = { almacen, mensajero, carpetaPublica: 'public' }
-    const mensajes = ['1 lona', 'listo', 'Cliente Prueba', 'consumidor final', 'Quito', 'si']
+    const mensajes = ['1', '1 visita técnica', 'listo', 'Cliente Prueba', 'consumidor final', 'Quito', 'si']
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m), deps)
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(2) // un reintento
     expect(mensajero.pasarAHumano).toHaveBeenCalledTimes(1)
@@ -247,7 +311,7 @@ describe('WhatsApp directo (Meta)', () => {
       pasarAHumano: vi.fn<Mensajero['pasarAHumano']>(async () => {}),
     }
     const deps = { almacen, mensajero, carpetaPublica: 'public' }
-    const textos = ['Dame una cotización de 2 roll-up', 'listo', 'Comercial de Prueba S.A.', 'consumidor final', 'Quito', 'sí']
+    const textos = ['Dame una cotización de 2 servicios de instalación', '3', 'listo', 'Comercial de Prueba S.A.', 'consumidor final', 'Quito', 'sí']
     for (const [i, body] of textos.entries()) {
       for (const m of mensajesEntrantes(webhook([{ id: `wamid.${i}`, from: WA_PRUEBA, type: 'text', text: { body } }]), NUMERO_ID)) {
         await procesarMensaje(m, deps)

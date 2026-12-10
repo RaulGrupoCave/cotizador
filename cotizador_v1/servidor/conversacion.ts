@@ -1,24 +1,27 @@
 import { buscarEmpresa, EMPRESAS } from '../src/config/empresas'
 import { IVA_PORCENTAJE } from '../src/config/impuestos'
-import { obtenerProductos } from '../src/config/precios'
 import { calcularCotizacion } from '../src/domain/calculos'
 import { formatearDolares } from '../src/domain/dinero'
 import { formatearCantidad } from '../src/domain/formato'
 import type { IdEmpresa, ItemCotizacion } from '../src/domain/tipos'
 import { validarIdentificacion } from '../src/domain/validaciones'
 import { normalizar } from '../src/features/items/buscar'
-import { interpretarPedidos, todosLosProductos, type ProductoDeEmpresa } from './interpretar'
+import { obtenerProductos } from './catalogo'
+import { catalogoDe, interpretarPedidos, todosLosProductos } from './interpretar'
 
 // Conversación paso a paso por WhatsApp. Función pura: recibe el borrador y el mensaje,
 // devuelve el borrador nuevo y las acciones a ejecutar (enviar texto, pasar a humano, generar PDF).
 
 export const CONSUMIDOR_FINAL = '9999999999999'
 
-export type Paso = 'productos' | 'elegir' | 'nombre' | 'identificacion' | 'direccion' | 'confirmar'
+export type Paso = 'empresa' | 'productos' | 'elegir' | 'nombre' | 'identificacion' | 'direccion' | 'confirmar'
 
 export interface Borrador {
   paso: Paso
+  /** Empresa que emite la cotización; se elige al empezar (paso "empresa"). */
   empresaId?: IdEmpresa
+  /** Productos escritos antes de elegir la empresa: se agregan apenas se elige. */
+  textoPendiente?: string
   items: { codigo: string; cantidad: number }[]
   cliente: { nombre?: string; identificacion?: string; direccion?: string }
   /** Pedido ambiguo esperando que el cliente elija una opción numerada. */
@@ -39,15 +42,30 @@ export interface Resultado {
 const PALABRAS_ASESOR = ['asesor', 'asesora', 'humano', 'persona', 'agente', 'vendedor', 'vendedora']
 const PALABRAS_LISTO = ['listo', 'lista', 'ya', 'nada mas', 'eso es todo', 'eso seria todo', 'es todo', 'no', 'ninguno', 'continuar', 'siguiente', 'fin']
 const PALABRAS_SI = ['si', 'sii', 's', 'ok', 'okay', 'dale', 'confirmo', 'confirmar', 'correcto', 'de acuerdo', 'generar', 'si generar']
-const PALABRAS_LISTA = ['productos', 'lista', 'catalogo', 'menu', 'precios', 'lista de precios']
+const PALABRAS_LISTA = [
+  'productos', 'producto', 'lista', 'catalogo', 'menu', 'precios', 'precio', 'lista de precios',
+  'lista de productos', 'ver productos', 'ver lista', 'ver catalogo',
+]
+
+/** Límite de un mensaje de texto de WhatsApp (4096) con margen. */
+const LARGO_MAXIMO_MENSAJE = 3500
 
 function nuevoBorrador(): Borrador {
-  return { paso: 'productos', items: [], cliente: {} }
+  return { paso: 'empresa', items: [], cliente: {} }
 }
 
 /** Minúsculas, sin tildes ni signos al final: "¡Sí!" → "si". */
 function limpio(texto: string): string {
   return normalizar(texto).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/**
+ * Quita las primeras `n` palabras del mensaje original, conservando el resto tal cual
+ * (comas y decimales como "3,5" se necesitan para separar los pedidos).
+ */
+function quitarPrimerasPalabras(mensaje: string, n: number): string {
+  const palabra = String.raw`[^\s,;:.!?¡¿]+`
+  return mensaje.replace(new RegExp(String.raw`^[\s¡¿!]*(?:${palabra}[\s,;:.!?]*){${n}}`, 'u'), '').trim()
 }
 
 function texto(t: string): Accion {
@@ -62,38 +80,71 @@ function producto(empresaId: IdEmpresa, codigo: string) {
   return obtenerProductos(empresaId).find((p) => p.codigo === codigo)
 }
 
-function nombresEmpresas(): string {
-  const nombres = EMPRESAS.map((e) => e.nombreComercial)
-  return nombres.length > 1 ? `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}` : nombres.join('')
-}
-
-function ejemplo(): string {
-  const [a, b] = todosLosProductos()
-  return [a, b]
-    .filter(Boolean)
-    .map((p, i) => `${i + 2} ${p.producto.nombre.split(' ')[0].toLowerCase()}`)
-    .join(', ')
+function preguntaEmpresa(): string {
+  return [
+    '¿Para qué empresa es la cotización?',
+    ...EMPRESAS.map((e, i) => `${i + 1}) ${e.nombreComercial}`),
+    'Responde con el número.',
+  ].join('\n')
 }
 
 function saludo(): string {
   return [
-    `¡Hola! Soy el asistente de cotizaciones de ${nombresEmpresas()}.`,
-    `Escríbeme los productos y cantidades, por ejemplo: *${ejemplo()}*.`,
-    'Escribe *PRODUCTOS* para ver la lista o *ASESOR* para hablar con una persona.',
+    '¡Hola! Soy el asistente de cotizaciones.',
+    preguntaEmpresa(),
+    'Escribe *ASESOR* en cualquier momento para hablar con una persona.',
+  ].join('\n\n')
+}
+
+/** "2", "duocell", "para tech led" → la empresa; si no, undefined. */
+function empresaElegida(m: string): IdEmpresa | undefined {
+  if (/^\d+$/.test(m)) return EMPRESAS[Number(m) - 1]?.id
+  const sinEspacios = m.replace(/ /g, '')
+  const encontradas = EMPRESAS.filter((e) => sinEspacios.includes(normalizar(e.nombreComercial).replace(/[^a-z0-9]/g, '')))
+  return encontradas.length === 1 ? encontradas[0].id : undefined
+}
+
+/** Ejemplo de pedido con dos productos de nombre corto de la lista: "2 servicio de instalación, 1 letrero híbrido". */
+function ejemplo(empresaId: IdEmpresa): string {
+  const elegidos: string[] = []
+  for (const p of obtenerProductos(empresaId)) {
+    const nombre = p.nombre.toLowerCase()
+    if (nombre.length > 25 || elegidos.some((e) => e.split(' ')[0] === nombre.split(' ')[0])) continue
+    elegidos.push(nombre)
+    if (elegidos.length === 2) break
+  }
+  return elegidos.map((n, i) => `${2 - i} ${n}`).join(', ')
+}
+
+function pedirProductos(empresaId: IdEmpresa): string {
+  return [
+    `Cotización de *${nombreEmpresa(empresaId)}*.`,
+    `Escríbeme los productos y cantidades, por ejemplo: *${ejemplo(empresaId)}*.`,
+    'Escribe *PRODUCTOS* para ver la lista, o *NUEVA* para cambiar de empresa.',
   ].join('\n')
 }
 
-function listaProductos(empresaId?: IdEmpresa): string {
-  const empresas = empresaId ? EMPRESAS.filter((e) => e.id === empresaId) : EMPRESAS
-  const bloques = empresas.map((e) =>
-    [
-      `*${e.nombreComercial}*`,
-      ...obtenerProductos(e.id).map(
-        (p) => `• ${p.nombre} — ${formatearDolares(p.precioCentavos)} / ${p.unidad} (${p.codigo})`,
-      ),
-    ].join('\n'),
-  )
-  return [...bloques, 'Precios sin IVA. Escribe el producto y la cantidad, o el código.'].join('\n\n')
+/** Lista de precios de la empresa, partida en varios mensajes si no cabe en uno. */
+function listaProductos(empresaId: IdEmpresa): string[] {
+  const lineas = [
+    `*Productos de ${nombreEmpresa(empresaId)}*`,
+    ...obtenerProductos(empresaId).map(
+      (p) => `• ${p.nombre} — ${formatearDolares(p.precioCentavos)}${p.unidad === 'unidad' ? '' : ` / ${p.unidad}`} (${p.codigo})`,
+    ),
+    '',
+    'Precios sin IVA. Escribe el producto y la cantidad, o el código.',
+  ]
+  const mensajes: string[] = []
+  let actual = ''
+  for (const linea of lineas) {
+    if (actual && actual.length + linea.length + 1 > LARGO_MAXIMO_MENSAJE) {
+      mensajes.push(actual)
+      actual = ''
+    }
+    actual = actual ? `${actual}\n${linea}` : linea
+  }
+  if (actual) mensajes.push(actual)
+  return mensajes
 }
 
 /** Ítems del borrador con su producto actual de la lista de precios. */
@@ -153,34 +204,25 @@ function agregarItem(borrador: Borrador, empresaId: IdEmpresa, codigo: string, c
   else borrador.items.push({ codigo, cantidad })
 }
 
-function opcionesNumeradas(opciones: { empresaId: IdEmpresa; codigo: string }[], mostrarEmpresa: boolean): string {
+function opcionesNumeradas(opciones: { empresaId: IdEmpresa; codigo: string }[]): string {
   return opciones
     .map((o, i) => {
       const p = producto(o.empresaId, o.codigo)
-      return `${i + 1}) ${p?.nombre ?? o.codigo}${mostrarEmpresa ? ` (${nombreEmpresa(o.empresaId)})` : ''}`
+      return `${i + 1}) ${p?.nombre ?? o.codigo} — ${p ? formatearDolares(p.precioCentavos) : ''}`
     })
     .join('\n')
 }
 
-function procesarProductos(borrador: Borrador, mensaje: string, esNuevo: boolean): Resultado {
-  const catalogo: ProductoDeEmpresa[] = todosLosProductos()
-  const pedidos = interpretarPedidos(mensaje, catalogo)
+/** Busca los productos del mensaje en la lista de la empresa elegida. */
+function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaje: string): Resultado {
+  const pedidos = interpretarPedidos(mensaje, catalogoDe(borrador.empresaId))
   const agregados: string[] = []
   const noEncontrados: string[] = []
-  const deOtraEmpresa: string[] = []
   const cantidadesInvalidas: string[] = []
   let ambiguo: Borrador['pendiente']
 
   for (const pedido of pedidos) {
-    let candidatos = pedido.candidatos
-    if (borrador.empresaId) {
-      const deEsta = candidatos.filter((c) => c.empresaId === borrador.empresaId)
-      if (deEsta.length === 0 && candidatos.length > 0) {
-        deOtraEmpresa.push(`${candidatos[0].producto.nombre} (${nombreEmpresa(candidatos[0].empresaId)})`)
-        continue
-      }
-      candidatos = deEsta
-    }
+    const candidatos = pedido.candidatos
     if (candidatos.length === 0) {
       noEncontrados.push(pedido.texto)
     } else if (pedido.cantidad <= 0) {
@@ -199,9 +241,11 @@ function procesarProductos(borrador: Borrador, mensaje: string, esNuevo: boolean
     }
   }
 
-  // No se reconoció nada: saludo (conversación nueva) o ayuda.
-  if (agregados.length === 0 && !ambiguo && deOtraEmpresa.length === 0 && cantidadesInvalidas.length === 0) {
-    if (esNuevo || borrador.items.length === 0) return { borrador, acciones: [texto(saludo())] }
+  // No se reconoció nada: se recuerda cómo pedir (aún sin productos) o se ofrece la lista.
+  if (agregados.length === 0 && !ambiguo && cantidadesInvalidas.length === 0) {
+    if (borrador.items.length === 0) {
+      return { borrador, acciones: [texto(`No encontré ese producto.\n\n${pedirProductos(borrador.empresaId)}`)] }
+    }
     return {
       borrador,
       acciones: [texto('No encontré ese producto. Escribe *PRODUCTOS* para ver la lista, o *LISTO* para continuar.')],
@@ -212,18 +256,11 @@ function procesarProductos(borrador: Borrador, mensaje: string, esNuevo: boolean
   if (agregados.length > 0) partes.push(`Agregué:\n${agregados.map((a) => `• ${a}`).join('\n')}`)
   if (noEncontrados.length > 0) partes.push(`No encontré: ${noEncontrados.map((t) => `"${t}"`).join(', ')}.`)
   if (cantidadesInvalidas.length > 0) partes.push(`Revisa la cantidad de: ${cantidadesInvalidas.map((t) => `"${t}"`).join(', ')}.`)
-  if (deOtraEmpresa.length > 0) {
-    partes.push(
-      `${deOtraEmpresa.join(', ')} no es de ${nombreEmpresa(borrador.empresaId!)}. ` +
-        'Cada cotización es de una sola empresa: termina esta y luego escribe *NUEVA* para la otra.',
-    )
-  }
 
   if (ambiguo) {
     borrador.pendiente = ambiguo
     borrador.paso = 'elegir'
-    const variasEmpresas = new Set(ambiguo.opciones.map((o) => o.empresaId)).size > 1
-    partes.push(`¿Cuál de estos quieres?\n${opcionesNumeradas(ambiguo.opciones, variasEmpresas)}\nResponde con el número.`)
+    partes.push(`¿Cuál de estos quieres?\n${opcionesNumeradas(ambiguo.opciones)}\nResponde con el número.`)
   } else if (borrador.items.length > 0) {
     partes.push(preguntaSiguiente(borrador))
   }
@@ -234,6 +271,8 @@ function procesarProductos(borrador: Borrador, mensaje: string, esNuevo: boolean
 export function responder(anterior: Borrador | null, mensaje: string): Resultado {
   const m = limpio(mensaje)
   const borrador: Borrador = anterior ? structuredClone(anterior) : nuevoBorrador()
+  // Borradores de antes de elegir empresa (versión anterior del bot): se pregunta la empresa.
+  if (!borrador.empresaId && borrador.paso !== 'empresa') Object.assign(borrador, nuevoBorrador())
 
   // Comandos que funcionan en cualquier paso.
   if (m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))) {
@@ -245,14 +284,39 @@ export function responder(anterior: Borrador | null, mensaje: string): Resultado
   if (m === 'cancelar' || m === 'cancela') {
     return { borrador: null, acciones: [texto('Listo, cancelé la cotización. Escríbeme cuando quieras empezar otra.')] }
   }
-  if (m === 'nueva' || m === 'nueva cotizacion' || m === 'empezar' || m === 'reiniciar') {
-    return { borrador: nuevoBorrador(), acciones: [texto(`Empecemos una nueva cotización.\n\n${saludo()}`)] }
+  // NUEVA sola, o seguida de productos: "nueva 1 pantalla led y 3 reflectores".
+  const nueva = /^(nueva cotizacion|nueva|empezar|reiniciar)(?: (.*))?$/.exec(m)
+  if (nueva) {
+    const resto = nueva[2] ? quitarPrimerasPalabras(mensaje, nueva[1].split(' ').length) : ''
+    const otra: Borrador = { ...nuevoBorrador(), textoPendiente: resto || undefined }
+    return { borrador: otra, acciones: [texto(`Empecemos una nueva cotización.\n\n${preguntaEmpresa()}`)] }
   }
   if (PALABRAS_LISTA.includes(m)) {
-    return { borrador, acciones: [texto(listaProductos(borrador.empresaId))] }
+    if (!borrador.empresaId) return { borrador, acciones: [texto(`Primero elige la empresa.\n\n${preguntaEmpresa()}`)] }
+    return { borrador, acciones: listaProductos(borrador.empresaId).map(texto) }
   }
 
   switch (borrador.paso) {
+    case 'empresa': {
+      const empresaId = empresaElegida(m)
+      if (!empresaId) {
+        // Productos escritos antes de elegir la empresa: se guardan para no tener que repetirlos.
+        const traeProductos = interpretarPedidos(mensaje, todosLosProductos()).some((p) => p.candidatos.length > 0)
+        if (traeProductos) borrador.textoPendiente = mensaje
+        if (traeProductos) {
+          const aviso = 'Primero dime para qué empresa es la cotización y enseguida agrego esos productos.'
+          return { borrador, acciones: [texto(`${aviso}\n\n${preguntaEmpresa()}`)] }
+        }
+        return { borrador, acciones: [texto(anterior === null ? saludo() : preguntaEmpresa())] }
+      }
+      const conEmpresa = { ...borrador, empresaId, paso: 'productos' as const, textoPendiente: undefined }
+      if (borrador.textoPendiente) {
+        const r = procesarProductos(conEmpresa, borrador.textoPendiente)
+        return { borrador: r.borrador, acciones: r.acciones.map((a) => ('texto' in a ? texto(`Cotización de *${nombreEmpresa(empresaId)}*.\n\n${a.texto}`) : a)) }
+      }
+      return { borrador: conEmpresa, acciones: [texto(pedirProductos(empresaId))] }
+    }
+
     case 'elegir': {
       const pendiente = borrador.pendiente
       const indice = /^\d+$/.test(m) ? Number(m) - 1 : -1
@@ -267,18 +331,18 @@ export function responder(anterior: Borrador | null, mensaje: string): Resultado
           acciones: [texto(`Agregué: ${formatearCantidad(pendiente.cantidad)} × ${p?.nombre}\n\n${preguntaSiguiente(borrador)}`)],
         }
       }
-      return procesarProductos(borrador, mensaje, false)
+      return procesarProductos({ ...borrador, empresaId: borrador.empresaId! }, mensaje)
     }
 
     case 'productos': {
       if (PALABRAS_LISTO.includes(m)) {
         if (borrador.items.length === 0) {
-          return { borrador, acciones: [texto(`Aún no agregaste productos.\n\n${saludo()}`)] }
+          return { borrador, acciones: [texto(`Aún no agregaste productos.\n\n${pedirProductos(borrador.empresaId!)}`)] }
         }
         borrador.paso = 'nombre'
         return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
       }
-      return procesarProductos(borrador, mensaje, anterior === null)
+      return procesarProductos({ ...borrador, empresaId: borrador.empresaId! }, mensaje)
     }
 
     case 'nombre': {

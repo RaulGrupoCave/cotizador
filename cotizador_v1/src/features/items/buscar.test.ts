@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { PRODUCTOS_TECHLED } from '../../config/precios/techled'
+import { obtenerProductos } from '../../config/precios'
 import { construirItems, parsearPrecioEspecial } from './entradas'
 import { filtrarProductos } from './buscar'
+
+const PRODUCTOS_TECHLED = obtenerProductos('techled')
 
 describe('filtrarProductos', () => {
   it('sin texto devuelve todos', () => {
@@ -9,13 +11,13 @@ describe('filtrarProductos', () => {
   })
 
   it('ignora mayúsculas y tildes, y acepta palabras en cualquier orden', () => {
-    expect(filtrarProductos(PRODUCTOS_TECHLED, 'PANTALLA').map((p) => p.codigo)).toEqual(['TL-001'])
-    expect(filtrarProductos(PRODUCTOS_TECHLED, 'luminoso letrero').map((p) => p.codigo)).toEqual(['TL-002'])
-    expect(filtrarProductos(PRODUCTOS_TECHLED, 'led 100').map((p) => p.codigo)).toEqual(['TL-004'])
+    expect(filtrarProductos(PRODUCTOS_TECHLED, 'VISITA').map((p) => p.codigo)).toEqual(['GD-013'])
+    expect(filtrarProductos(PRODUCTOS_TECHLED, 'hibrido letrero').map((p) => p.codigo)).toEqual(['GD-005'])
+    expect(filtrarProductos(PRODUCTOS_TECHLED, 'lg 55 uh7n').map((p) => p.codigo)).toEqual(['GD-015'])
   })
 
   it('busca también por código', () => {
-    expect(filtrarProductos(PRODUCTOS_TECHLED, 'tl-005').map((p) => p.codigo)).toEqual(['TL-005'])
+    expect(filtrarProductos(PRODUCTOS_TECHLED, 'gd-100').map((p) => p.codigo)).toEqual(['GD-100'])
   })
 
   it('sin coincidencias devuelve vacío', () => {
@@ -26,12 +28,12 @@ describe('filtrarProductos', () => {
 describe('construirItems', () => {
   it('respeta el orden en que se agregaron los productos y reporta cantidades inválidas', () => {
     const { items, errores } = construirItems(PRODUCTOS_TECHLED, {
-      'TL-005': { cantidad: '1' },
-      'TL-001': { cantidad: '2' },
-      'TL-003': { cantidad: '' },
+      'GD-013': { cantidad: '1' },
+      'GD-001': { cantidad: '2' },
+      'GD-003': { cantidad: '' },
     })
-    expect(items.map((i) => i.producto.codigo)).toEqual(['TL-005', 'TL-001'])
-    expect(errores['TL-003']?.cantidad).toBe('Ingresa la cantidad')
+    expect(items.map((i) => i.producto.codigo)).toEqual(['GD-013', 'GD-001'])
+    expect(errores['GD-003']?.cantidad).toBe('Ingresa la cantidad')
   })
 })
 

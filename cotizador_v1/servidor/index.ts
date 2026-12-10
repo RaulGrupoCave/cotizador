@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { abrirAlmacen } from './almacen'
 import { crearCola, etiquetaConversacion, procesarEvento, procesarMensaje, type EventoChatwoot } from './bot'
 import { crearClienteChatwoot } from './chatwoot'
+import { cargarCatalogos } from './catalogo'
 import { leerConfig } from './config'
 import { firmaValida, mismoTexto } from './firma'
 import { crearClienteWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
@@ -12,6 +13,9 @@ import { crearClienteWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWh
 //   GET      /salud                                  → monitoreo
 
 const LIMITE_CUERPO = 1024 * 1024
+
+// Si una lista de productos está mal, el bot no arranca y dice qué archivo y fila corregir.
+for (const { empresaId, productos } of cargarCatalogos()) console.log(`[bot] Lista de ${empresaId}: ${productos} productos`)
 
 const config = leerConfig()
 const almacen = abrirAlmacen(config.carpetaDatos)

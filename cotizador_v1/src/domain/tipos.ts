@@ -1,7 +1,7 @@
 // Tipos de dominio del cotizador. Los montos siempre en centavos (enteros).
 import type { LineaCalculada, Totales } from './calculos'
 
-export type IdEmpresa = 'duoprint' | 'techled'
+export type IdEmpresa = 'duocell' | 'duoprint' | 'positronics' | 'techled'
 
 export interface Empresa {
   id: IdEmpresa
