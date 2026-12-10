@@ -29,11 +29,13 @@ export function HojaCotizacion({ cotizacion }: Props) {
   return (
     <article className="hoja">
       <header className="hoja__encabezado">
-        <LogoEmpresa empresa={empresa} tamano={44} anchoMaximo={200} />
-        <strong className="hoja__razon-social">{empresa.razonSocial || empresa.nombreComercial}</strong>
-        {lineasEmpresa(empresa, ejecutivo).map((dato) => (
-          <span key={dato}>{dato}</span>
-        ))}
+        <LogoEmpresa empresa={empresa} tamano={44} />
+        <div className="hoja__empresa">
+          <strong className="hoja__razon-social">{empresa.razonSocial || empresa.nombreComercial}</strong>
+          {lineasEmpresa(empresa, ejecutivo).map((dato) => (
+            <span key={dato}>{dato}</span>
+          ))}
+        </div>
       </header>
 
       <div className="hoja__franja">
@@ -79,7 +81,10 @@ export function HojaCotizacion({ cotizacion }: Props) {
                 {lineas.map((l, i) => (
                   <tr key={l.item.producto.codigo}>
                     <td className="centro suave">{i + 1}</td>
-                    <td>{descripcionProducto(l.item.producto.nombre, l.item.producto.unidad)}</td>
+                    <td>
+                      {descripcionProducto(l.item.producto.nombre, l.item.producto.unidad)}
+                      {l.item.descripcion && <span className="hoja__item-descripcion">{l.item.descripcion}</span>}
+                    </td>
                     <td className="num">{formatearCantidad(l.item.cantidad)}</td>
                     <td className="num">{formatearDolares(l.precioUnitarioCentavos)}</td>
                     <td className="centro suave hoja__col-desc">-</td>
@@ -112,10 +117,10 @@ export function HojaCotizacion({ cotizacion }: Props) {
           </div>
         </dl>
 
-        {cotizacion.descripcion && (
-          <div className="hoja__notas hoja__descripcion">
-            <span className="hoja__etiqueta">Descripción</span>
-            <p>{cotizacion.descripcion}</p>
+        {cotizacion.observacion && (
+          <div className="hoja__notas hoja__observacion">
+            <span className="hoja__etiqueta">Observación</span>
+            <p>{cotizacion.observacion}</p>
           </div>
         )}
 

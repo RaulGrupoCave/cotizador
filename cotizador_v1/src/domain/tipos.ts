@@ -55,6 +55,8 @@ export interface Ejecutivo {
 export interface ItemCotizacion {
   producto: Producto
   cantidad: number
+  /** Descripción de este producto en la cotización (medidas, color, detalles). Opcional; sale debajo del nombre. */
+  descripcion?: string
 }
 
 export interface Cotizacion {
@@ -83,8 +85,8 @@ export interface CotizacionLista {
   ivaPorcentaje: number
   ejecutivo: Ejecutivo
   formaPago: string
-  /** Descripción / observaciones generales de la cotización (tiempo de entrega, detalles del trabajo…). Vacía = no se muestra. */
-  descripcion: string
+  /** Observación general de la cotización (tiempo de entrega, condiciones del trabajo…). Vacía = no se muestra. */
+  observacion: string
   /** Fecha de emisión + días de validez de la empresa. */
   validaHasta: Date
 }

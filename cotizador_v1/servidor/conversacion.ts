@@ -1,7 +1,7 @@
 import { buscarEmpresa, EMPRESAS } from '../src/config/empresas'
 import { IVA_PORCENTAJE } from '../src/config/impuestos'
 import { calcularCotizacion } from '../src/domain/calculos'
-import { LARGO_MAXIMO_DESCRIPCION, limpiarDescripcion } from '../src/domain/cotizacion'
+import { LARGO_MAXIMO_DESCRIPCION_PRODUCTO, LARGO_MAXIMO_OBSERVACION, limpiarTexto } from '../src/domain/cotizacion'
 import { formatearDolares } from '../src/domain/dinero'
 import { formatearCantidad } from '../src/domain/formato'
 import type { IdEmpresa, ItemCotizacion } from '../src/domain/tipos'
@@ -19,11 +19,13 @@ export type Paso =
   | 'empresa'
   | 'productos'
   | 'elegir'
-  | 'nombre'
-  | 'identificacion'
-  | 'direccion'
+  /** Descripción opcional de cada producto (después de LISTO). */
+  | 'descripciones'
+  /** Nombre, RUC/cédula, dirección y correo (opcional) del cliente, en un solo mensaje. */
+  | 'cliente'
+  /** Solo para borradores de la versión anterior (antes el correo se pedía aparte). */
   | 'correo'
-  | 'descripcion'
+  | 'observacion'
   | 'asesorNombre'
   | 'asesorCorreo'
   | 'confirmar'
@@ -40,10 +42,10 @@ export interface Borrador {
   empresaId?: IdEmpresa
   /** Productos escritos antes de elegir la empresa: se agregan apenas se elige. */
   textoPendiente?: string
-  items: { codigo: string; cantidad: number }[]
+  items: { codigo: string; cantidad: number; descripcion?: string }[]
   cliente: { nombre?: string; identificacion?: string; direccion?: string; correo?: string }
-  /** Descripción u observaciones generales de la cotización (opcional). */
-  descripcion?: string
+  /** Observación general de la cotización (opcional). */
+  observacion?: string
   /** Asesor con el que se va a generar el PDF (el guardado del contacto o el que acaba de escribir). */
   asesor?: AsesorBot
   /** Nombre del asesor mientras se pide su correo. */
@@ -71,11 +73,22 @@ const PALABRAS_ASESOR = ['asesor', 'asesora', 'humano', 'persona', 'agente', 've
 const PALABRAS_LISTO = ['listo', 'lista', 'ya', 'nada mas', 'eso es todo', 'eso seria todo', 'es todo', 'no', 'ninguno', 'continuar', 'siguiente', 'fin']
 const PALABRAS_SI = ['si', 'sii', 's', 'ok', 'okay', 'dale', 'confirmo', 'confirmar', 'correcto', 'de acuerdo', 'generar', 'si generar']
 const PALABRAS_SIN_CORREO = ['no', 'no tiene', 'no tengo', 'ninguno', 'ninguna', 'sin correo', 'omitir', 'saltar', 'n a', 'na']
-const PALABRAS_SIN_DESCRIPCION = [...PALABRAS_SIN_CORREO, 'sin descripcion', 'nada', 'ninguna descripcion']
+const PALABRAS_SIN_OBSERVACION = [...PALABRAS_SIN_CORREO, 'sin observacion', 'sin observaciones', 'nada', 'ninguna observacion']
+const PALABRAS_BORRAR = ['borrar', 'quitar', 'sin descripcion', 'eliminar']
 /** Cambiar los datos del asesor guardados. No lleva la palabra "asesor", que pasa la conversación a una persona. */
 const PALABRAS_MIS_DATOS = ['mis datos', 'cambiar mis datos', 'cambiar datos', 'mis datos de asesor']
-/** Pasos donde se escribe texto libre: ahí "persona", "agente"… no piden un humano. */
-const PASOS_TEXTO_LIBRE: Paso[] = ['descripcion', 'asesorNombre', 'asesorCorreo']
+/**
+ * Pasos donde se escribe texto libre: ahí "persona", "agente"… dentro de una frase no piden un humano
+ * (solo el mensaje "ASESOR" a secas). En los datos del asesor, nunca.
+ */
+const PASOS_TEXTO_LIBRE: Paso[] = ['descripciones', 'cliente', 'observacion', 'asesorNombre', 'asesorCorreo']
+/** Pasos de versiones anteriores del bot que pueden quedar guardados en borradores abiertos. */
+const PASOS_ANTERIORES: Record<string, Paso> = {
+  nombre: 'cliente',
+  identificacion: 'cliente',
+  direccion: 'cliente',
+  descripcion: 'observacion',
+}
 const PALABRAS_LISTA = [
   'productos', 'producto', 'lista', 'catalogo', 'menu', 'precios', 'precio', 'lista de precios',
   'lista de productos', 'ver productos', 'ver lista', 'ver catalogo',
@@ -187,14 +200,112 @@ export function itemsDelBorrador(borrador: Borrador): ItemCotizacion[] {
   const empresaId = borrador.empresaId
   return borrador.items.flatMap((i) => {
     const p = producto(empresaId, i.codigo)
-    return p ? [{ producto: p, cantidad: i.cantidad }] : []
+    return p ? [{ producto: p, cantidad: i.cantidad, descripcion: i.descripcion }] : []
   })
 }
 
 function lineasItems(borrador: Borrador): string[] {
   return itemsDelBorrador(borrador).map(
-    (i) => `• ${formatearCantidad(i.cantidad)} × ${i.producto.nombre} — ${formatearDolares(i.cantidad * i.producto.precioCentavos)}`,
+    (i) =>
+      `• ${formatearCantidad(i.cantidad)} × ${i.producto.nombre} — ${formatearDolares(i.cantidad * i.producto.precioCentavos)}` +
+      (i.descripcion ? `\n   ${i.descripcion.replace(/\n+/g, ' ')}` : ''),
   )
+}
+
+/** "RUC:", "Cédula", "RUC o cédula:", "C.I."… seguido de un separador o del número (no "Rucalinda" ni "Ciudad"). */
+const ETIQUETA_IDENTIFICACION =
+  /^(?:ruc(?:\s*(?:\/|o)\s*c[eé]dula)?|c[eé]dula(?:\s*(?:\/|o)\s*ruc)?|c\.\s?i\.?|ci|identificaci[oó]n)(?=[\s:=.-]|\d|$)\s*[:=.-]?\s*/i
+const ETIQUETAS: [RegExp, 'nombre' | 'identificacion' | 'direccion'][] = [
+  [/^(?:nombre(?:\s*o\s*raz[oó]n\s*social)?|raz[oó]n\s*social|cliente)\s*[:=]\s*/i, 'nombre'],
+  [/^(?:direcci[oó]n|dir\.?)\s*[:=]\s*/i, 'direccion'],
+]
+
+/** "0992670835001", "171003406-5", "CONSUMIDOR FINAL" → la identificación sin espacios ni guiones; si no, undefined. */
+function comoIdentificacion(texto: string): string | undefined {
+  if (limpio(texto) === 'consumidor final') return CONSUMIDOR_FINAL
+  const digitos = texto.replace(/[\s.-]/g, '')
+  return /^(\d{10}|\d{13})$/.test(digitos) ? digitos : undefined
+}
+
+const ETIQUETA_CORREO = /^(?:correo(?:\s*electr[oó]nico)?|e-?mail|mail)\s*[:=]?\s*/i
+const SIN_CORREO = [...PALABRAS_SIN_CORREO, 'no tiene correo', 'sin email', 'no tiene email']
+
+export interface DatosClienteBot {
+  nombre?: string
+  identificacion?: string
+  direccion?: string
+  /** Lo que se escribió como correo (sin validar). Vacío o ausente = sin correo. */
+  correo?: string
+}
+
+/**
+ * Datos del cliente escritos en un solo mensaje: nombre, RUC/cédula, dirección y correo (opcional),
+ * uno por línea (o separados por comas). Acepta etiquetas ("RUC: …", "Dirección: …", "Correo: …") y
+ * cualquier orden si las lleva. El correo se reconoce por la "@" en cualquier línea.
+ * Sin etiquetas: lo que va antes de la identificación es el nombre y lo que va después, la dirección.
+ */
+export function interpretarCliente(mensaje: string): DatosClienteBot {
+  const lineas = mensaje.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
+  const todos = (lineas.length > 1 ? lineas : mensaje.split(/[,;]/)).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean)
+
+  const datos: DatosClienteBot = {}
+  // Primero se aparta el correo: con etiqueta, una palabra con "@", o "sin correo".
+  const segmentos = todos.filter((segmento) => {
+    const conEtiqueta = ETIQUETA_CORREO.test(segmento)
+    const valor = segmento.replace(ETIQUETA_CORREO, '').trim()
+    if (SIN_CORREO.includes(limpio(conEtiqueta ? valor : segmento))) {
+      datos.correo = ''
+      return false
+    }
+    if (conEtiqueta || /^[^\s@]+@[^\s@]*$/.test(segmento)) {
+      datos.correo = valor
+      return false
+    }
+    return true
+  })
+
+  const sueltos: (string | { id: string })[] = []
+  for (const segmento of segmentos) {
+    const etiquetado = ETIQUETAS.find(([regla]) => regla.test(segmento))
+    if (etiquetado) {
+      const [regla, campo] = etiquetado
+      datos[campo] = segmento.replace(regla, '').trim()
+      continue
+    }
+    const sinEtiqueta = segmento.replace(ETIQUETA_IDENTIFICACION, '')
+    const id = comoIdentificacion(sinEtiqueta) ?? (sinEtiqueta !== segmento ? sinEtiqueta : undefined)
+    if (id !== undefined && !datos.identificacion) {
+      sueltos.push({ id: comoIdentificacion(id) ?? id.replace(/[\s.-]/g, '') })
+      continue
+    }
+    // Identificación dentro de una frase: "Juan Pérez 1710034065".
+    const dentro = /(?:^|\s)(\d{13}|\d{10})(?=\s|$)/.exec(segmento)
+    if (dentro && !datos.identificacion && !sueltos.some((s) => typeof s !== 'string')) {
+      const antes = segmento
+        .slice(0, dentro.index)
+        .replace(/[\s,]*(?:ruc|c[eé]dula|c\.?i\.?)\s*[:.]?\s*$/i, '')
+        .trim()
+      const despues = segmento.slice(dentro.index + dentro[0].length).trim()
+      if (antes) sueltos.push(antes)
+      sueltos.push({ id: dentro[1] })
+      if (despues) sueltos.push(despues)
+      continue
+    }
+    sueltos.push(segmento)
+  }
+
+  const posicionId = sueltos.findIndex((s) => typeof s !== 'string')
+  const textos = (desde: number, hasta?: number) =>
+    sueltos.slice(desde, hasta).filter((s): s is string => typeof s === 'string')
+  let antes = posicionId >= 0 ? textos(0, posicionId) : textos(0, 1)
+  let despues = posicionId >= 0 ? textos(posicionId + 1) : textos(1)
+  if (posicionId >= 0) datos.identificacion ??= (sueltos[posicionId] as { id: string }).id
+  // Identificación primero: "1710034065, Juan Pérez, Quito" → el primero que sigue es el nombre.
+  if (antes.length === 0 && !datos.nombre) [antes, despues] = [despues.slice(0, 1), despues.slice(1)]
+  if (datos.nombre) despues = [...antes, ...despues]
+  else if (antes.length > 0) datos.nombre = antes.join(', ')
+  if (!datos.direccion && despues.length > 0) datos.direccion = despues.join(', ')
+  return datos
 }
 
 function resumen(borrador: Borrador): string {
@@ -212,7 +323,7 @@ function resumen(borrador: Borrador): string {
     `RUC / Cédula: ${identificacion === CONSUMIDOR_FINAL ? 'Consumidor final' : identificacion}`,
     `Dirección: ${direccion}`,
     `Correo: ${correo ?? 'sin correo'}`,
-    ...(borrador.descripcion ? ['', `Descripción: ${borrador.descripcion}`] : []),
+    ...(borrador.observacion ? ['', `Observación: ${borrador.observacion}`] : []),
     '',
     `Asesor: ${borrador.asesor ? `${borrador.asesor.nombre} (${borrador.asesor.correo})` : 'sin datos'}`,
     '',
@@ -222,18 +333,41 @@ function resumen(borrador: Borrador): string {
 
 function preguntaSiguiente(borrador: Borrador): string {
   switch (borrador.paso) {
-    case 'nombre':
-      return '¿A nombre de quién va la cotización? (nombre o razón social)'
-    case 'identificacion':
-      return '¿Cuál es el RUC o la cédula? Si no tiene, responde *CONSUMIDOR FINAL*.'
-    case 'direccion':
-      return '¿Cuál es la dirección?'
+    case 'descripciones': {
+      const items = itemsDelBorrador(borrador)
+      if (items.length === 1) {
+        return [
+          `¿Quieres agregar una descripción a *${items[0].producto.nombre}*? Por ejemplo: medidas, colores o detalles del trabajo.`,
+          'Escríbela en un solo mensaje, o responde *NO* para seguir sin descripción.',
+        ].join('\n')
+      }
+      return [
+        '¿Quieres agregar una descripción a algún producto? Por ejemplo: medidas, colores o detalles del trabajo.',
+        ...items.map((i, n) => `${n + 1}) ${i.producto.nombre}${i.descripcion ? ` — _${i.descripcion.replace(/\n+/g, ' ')}_` : ''}`),
+        'Escribe el número del producto y su descripción, por ejemplo: *1 de 2 x 1 metros, a full color*.',
+        'Cuando termines, o si no hace falta, responde *LISTO*.',
+      ].join('\n')
+    }
+    case 'cliente':
+      return [
+        'Ahora los datos del cliente, *en un solo mensaje* y uno por línea:',
+        'Nombre o razón social',
+        'RUC o cédula (si no tiene: *CONSUMIDOR FINAL*)',
+        'Dirección',
+        'Correo (si no tiene, no lo escribas)',
+        '',
+        'Por ejemplo:',
+        'Ferretería El Sol',
+        'CONSUMIDOR FINAL',
+        'Quito, Av. Amazonas y Colón',
+        'compras@ferreteriaelsol.ec',
+      ].join('\n')
     case 'correo':
       return '¿Cuál es el correo del cliente? Si no tiene, responde *NO*.'
-    case 'descripcion':
+    case 'observacion':
       return [
-        '¿Quieres agregar una descripción a la cotización? Por ejemplo: tiempo de entrega, medidas o detalles del trabajo.',
-        'Escríbela en un solo mensaje, o responde *NO* para seguir sin descripción.',
+        '¿Quieres agregar una observación a la cotización? Por ejemplo: tiempo de entrega o condiciones del trabajo.',
+        'Escríbela en un solo mensaje, o responde *NO* para seguir sin observación.',
       ].join('\n')
     case 'asesorNombre':
       return 'Ahora tus datos de asesor, para el PDF. ¿Cuál es tu nombre? (solo te lo pido una vez)'
@@ -329,6 +463,11 @@ function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaj
 export function responder(anterior: Borrador | null, mensaje: string, asesorGuardado?: AsesorBot | null): Resultado {
   const m = limpio(mensaje)
   const borrador: Borrador = anterior ? structuredClone(anterior) : nuevoBorrador()
+  // Borradores guardados con pasos o campos de una versión anterior del bot.
+  borrador.paso = PASOS_ANTERIORES[borrador.paso] ?? borrador.paso
+  const conDescripcionAntigua = borrador as Borrador & { descripcion?: string }
+  if (conDescripcionAntigua.descripcion && !borrador.observacion) borrador.observacion = conDescripcionAntigua.descripcion
+  delete conDescripcionAntigua.descripcion
   // Borradores de antes de elegir empresa (versión anterior del bot): se pregunta la empresa.
   if (!borrador.empresaId && !['empresa', 'asesorNombre', 'asesorCorreo'].includes(borrador.paso)) {
     Object.assign(borrador, nuevoBorrador())
@@ -342,7 +481,11 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
     borrador.paso = 'asesorNombre'
     return { borrador, acciones: [texto('¿Cuál es tu nombre de asesor? Sale en el PDF de tus cotizaciones.')] }
   }
-  if (!PASOS_TEXTO_LIBRE.includes(borrador.paso) && m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))) {
+  const textoLibre = PASOS_TEXTO_LIBRE.includes(borrador.paso)
+  const pideAsesor = textoLibre
+    ? PALABRAS_ASESOR.includes(m) && borrador.paso !== 'asesorNombre' && borrador.paso !== 'asesorCorreo'
+    : m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))
+  if (pideAsesor) {
     return {
       borrador: anterior,
       acciones: [{ tipo: 'humano', texto: 'Te comunico con un asesor. En breve te responde una persona.', motivo: 'El cliente pidió un asesor.' }],
@@ -406,40 +549,91 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
         if (borrador.items.length === 0) {
           return { borrador, acciones: [texto(`Aún no agregaste productos.\n\n${pedirProductos(borrador.empresaId!)}`)] }
         }
-        borrador.paso = 'nombre'
+        borrador.paso = 'descripciones'
         return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
       }
       return procesarProductos({ ...borrador, empresaId: borrador.empresaId! }, mensaje)
     }
 
-    case 'nombre': {
-      const nombre = mensaje.trim().replace(/\s+/g, ' ')
-      if (nombre.length < 3 || nombre.length > 120) {
-        return { borrador, acciones: [texto('Escribe el nombre completo o la razón social del cliente.')] }
+    case 'descripciones': {
+      if (PALABRAS_LISTO.includes(m) || PALABRAS_SIN_OBSERVACION.includes(m)) {
+        borrador.paso = 'cliente'
+        return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
       }
-      borrador.cliente.nombre = nombre
-      borrador.paso = 'identificacion'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      const items = itemsDelBorrador(borrador)
+      const conNumero = /^\s*(\d{1,2})\s*[).:-]?\s+([\s\S]+)$/.exec(mensaje)
+      let indice: number
+      let descripcionEscrita: string
+      if (items.length === 1) {
+        // Un solo producto: no hace falta el número ("1 de 2 x 1 metros" o "de 2 x 1 metros").
+        indice = 0
+        descripcionEscrita = conNumero && conNumero[1] === '1' ? conNumero[2] : mensaje
+      } else if (conNumero) {
+        indice = Number(conNumero[1]) - 1
+        descripcionEscrita = conNumero[2]
+        if (indice < 0 || indice >= items.length) {
+          return { borrador, acciones: [texto(`No hay un producto ${conNumero[1]}.\n\n${preguntaSiguiente(borrador)}`)] }
+        }
+      } else {
+        return {
+          borrador,
+          acciones: [texto(`Empieza con el número del producto.\n\n${preguntaSiguiente(borrador)}`)],
+        }
+      }
+      const item = borrador.items.find((i) => i.codigo === items[indice].producto.codigo)!
+      const nombreProducto = items[indice].producto.nombre
+      if (PALABRAS_BORRAR.includes(limpio(descripcionEscrita))) {
+        item.descripcion = undefined
+      } else {
+        if (descripcionEscrita.trim().length > LARGO_MAXIMO_DESCRIPCION_PRODUCTO) {
+          return {
+            borrador,
+            acciones: [texto(`La descripción es muy larga (máximo ${LARGO_MAXIMO_DESCRIPCION_PRODUCTO} caracteres). Escríbela más corta.`)],
+          }
+        }
+        const descripcion = limpiarTexto(descripcionEscrita, LARGO_MAXIMO_DESCRIPCION_PRODUCTO)
+        if (descripcion.length < 2) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+        item.descripcion = descripcion
+      }
+      const aviso = item.descripcion ? `Listo, agregué la descripción a *${nombreProducto}*.` : `Quité la descripción de *${nombreProducto}*.`
+      if (items.length === 1) {
+        borrador.paso = 'cliente'
+        return { borrador, acciones: [texto(`${aviso}\n\n${preguntaSiguiente(borrador)}`)] }
+      }
+      return {
+        borrador,
+        acciones: [texto(`${aviso}\n\n¿Otra? Escribe el número del producto y su descripción, o *LISTO* para continuar.`)],
+      }
     }
 
-    case 'identificacion': {
-      const valor = m === 'consumidor final' ? CONSUMIDOR_FINAL : mensaje.replace(/[\s.-]/g, '')
-      const error = validarIdentificacion(valor)
-      if (error) {
-        return { borrador, acciones: [texto(`${error}. ${preguntaSiguiente(borrador)}`)] }
+    case 'cliente': {
+      const datos = interpretarCliente(mensaje)
+      const faltan = [
+        !datos.nombre && 'el nombre o razón social',
+        !datos.identificacion && 'el RUC o la cédula',
+        !datos.direccion && 'la dirección',
+      ].filter(Boolean)
+      if (faltan.length > 0) {
+        const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}`
+        return { borrador, acciones: [texto(`Me falta ${lista}. Escribe todos los datos juntos, en un solo mensaje.\n\n${preguntaSiguiente(borrador)}`)] }
       }
-      borrador.cliente.identificacion = valor
-      borrador.paso = 'direccion'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
-    }
-
-    case 'direccion': {
-      const direccion = mensaje.trim().replace(/\s+/g, ' ')
-      if (direccion.length < 3 || direccion.length > 200) {
-        return { borrador, acciones: [texto('Escribe la dirección del cliente (ciudad y calle).')] }
+      const { nombre, identificacion, direccion } = datos as Required<typeof datos>
+      const correo = datos.correo?.trim() || undefined
+      const error = validarIdentificacion(identificacion)
+      const problema = error
+        ? `${error}.`
+        : nombre.length < 3 || nombre.length > 120
+          ? 'Revisa el nombre o la razón social del cliente.'
+          : direccion.length < 3 || direccion.length > 200
+            ? 'Revisa la dirección del cliente (ciudad y calle).'
+            : correo && !esCorreoValido(correo)
+              ? 'Ese correo no parece válido.'
+              : undefined
+      if (problema) {
+        return { borrador, acciones: [texto(`${problema} Escribe otra vez todos los datos en un solo mensaje.\n\n${preguntaSiguiente(borrador)}`)] }
       }
-      borrador.cliente.direccion = direccion
-      borrador.paso = 'correo'
+      borrador.cliente = { ...borrador.cliente, nombre, identificacion, direccion, correo }
+      borrador.paso = 'observacion'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
     }
 
@@ -452,23 +646,23 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
       } else {
         return { borrador, acciones: [texto(`Ese correo no parece válido. ${preguntaSiguiente(borrador)}`)] }
       }
-      borrador.paso = 'descripcion'
+      borrador.paso = 'observacion'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
     }
 
-    case 'descripcion': {
-      if (PALABRAS_SIN_DESCRIPCION.includes(m)) {
-        borrador.descripcion = undefined
+    case 'observacion': {
+      if (PALABRAS_SIN_OBSERVACION.includes(m)) {
+        borrador.observacion = undefined
       } else {
-        const descripcion = limpiarDescripcion(mensaje)
-        if (mensaje.trim().length > LARGO_MAXIMO_DESCRIPCION) {
+        const observacion = limpiarTexto(mensaje, LARGO_MAXIMO_OBSERVACION)
+        if (mensaje.trim().length > LARGO_MAXIMO_OBSERVACION) {
           return {
             borrador,
-            acciones: [texto(`La descripción es muy larga (máximo ${LARGO_MAXIMO_DESCRIPCION} caracteres). Escríbela más corta, o responde *NO*.`)],
+            acciones: [texto(`La observación es muy larga (máximo ${LARGO_MAXIMO_OBSERVACION} caracteres). Escríbela más corta, o responde *NO*.`)],
           }
         }
-        if (descripcion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
-        borrador.descripcion = descripcion
+        if (observacion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+        borrador.observacion = observacion
       }
       borrador.paso = borrador.asesor ? 'confirmar' : 'asesorNombre'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }

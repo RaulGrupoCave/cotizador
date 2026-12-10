@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Campo } from '../../components/Campo'
 import { CampoTexto } from '../../components/CampoTexto'
-import { LARGO_MAXIMO_DESCRIPCION } from '../../domain/cotizacion'
+import { LARGO_MAXIMO_OBSERVACION } from '../../domain/cotizacion'
 import type { Ejecutivo } from '../../domain/tipos'
 import type { ErroresDatosCotizacion } from '../../domain/validaciones'
 
@@ -10,25 +10,25 @@ type CampoAsesor = keyof ErroresDatosCotizacion
 interface Props {
   ejecutivo: Ejecutivo
   formaPago: string
-  descripcion: string
+  observacion: string
   errores: ErroresDatosCotizacion
   /** true después de intentar generar: muestra todos los errores aunque el campo no se haya tocado. */
   mostrarTodos: boolean
   onCambioEjecutivo: (ejecutivo: Ejecutivo) => void
   onCambioFormaPago: (formaPago: string) => void
-  onCambioDescripcion: (descripcion: string) => void
+  onCambioObservacion: (observacion: string) => void
 }
 
-/** Card 3: quién hace la cotización (sale en el encabezado y el pie del PDF), forma de pago y descripción. */
+/** Card 3: quién hace la cotización (sale en el encabezado y el pie del PDF), forma de pago y observación. */
 export function CardAsesor({
   ejecutivo,
   formaPago,
-  descripcion,
+  observacion,
   errores,
   mostrarTodos,
   onCambioEjecutivo,
   onCambioFormaPago,
-  onCambioDescripcion,
+  onCambioObservacion,
 }: Props) {
   const [tocados, setTocados] = useState<Partial<Record<CampoAsesor, boolean>>>({})
 
@@ -38,7 +38,7 @@ export function CardAsesor({
   return (
     <section className="card" aria-labelledby="titulo-asesor">
       <h2 id="titulo-asesor" className="card__titulo">
-        <span className="card__numero">3</span> Asesor, pago y descripción
+        <span className="card__numero">3</span> Asesor, pago y observación
       </h2>
 
       <Campo
@@ -79,11 +79,11 @@ export function CardAsesor({
         autoComplete="off"
       />
       <CampoTexto
-        etiqueta="Descripción (opcional)"
-        valor={descripcion}
-        onCambio={onCambioDescripcion}
-        ayuda="Tiempo de entrega, detalles del trabajo u otras observaciones. Sale en el PDF debajo de los totales."
-        maxLength={LARGO_MAXIMO_DESCRIPCION}
+        etiqueta="Observación (opcional)"
+        valor={observacion}
+        onCambio={onCambioObservacion}
+        ayuda="Tiempo de entrega, condiciones u otra observación general. Sale en el PDF debajo de los totales."
+        maxLength={LARGO_MAXIMO_OBSERVACION}
         rows={3}
         autoCapitalize="sentences"
       />

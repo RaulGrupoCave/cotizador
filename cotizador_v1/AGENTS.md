@@ -9,8 +9,8 @@ Aplicación web para **generar cotizaciones en PDF**. Un usuario:
 
 1. **Escoge la empresa** que emite la cotización. Son 4: **Duocell, DuoPrint, Positronics y TechLed**; cada una tiene su propio logo, datos, color y lista de precios.
 2. **Ingresa los datos del cliente**: nombre / razón social, cédula o RUC, dirección y correo (opcional).
-3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad) y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
-4. **Ingresa sus datos de asesor** (nombre, correo, teléfono) y la forma de pago; se recuerdan en el dispositivo.
+3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad y una **descripción opcional por producto**) y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
+4. **Ingresa sus datos de asesor** (nombre, correo, teléfono), la forma de pago y una **observación** general opcional; el asesor se recuerda en el dispositivo.
 5. **Revisa la previsualización y genera/descarga/comparte el PDF** de la cotización con los datos y precios de esa empresa.
 
 Además hay un **bot de WhatsApp** (`servidor/`) que arma la misma cotización conversando paso a paso y envía **el mismo PDF**. Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
@@ -125,11 +125,11 @@ servidor/                # bot de WhatsApp (conversación, canales, SQLite); usa
 ### PDF
 - Un solo componente/plantilla de PDF parametrizado por empresa, **el mismo para la app y el bot**; no duplicar plantillas por empresa ni por canal.
 - El diseño copia el de las cotizaciones del sistema del grupo. Orden del PDF:
-  1. Logo; razón social, RUC, dirección, teléfono, **correo del asesor** y web.
+  1. Logo a la izquierda y, **a su derecha y a la misma altura** (alineados a la derecha): razón social, RUC, dirección, teléfono, **correo del asesor** y web.
   2. Franja **COTIZACIÓN** con el número en el color de la empresa.
   3. Cliente (nombre, RUC/cédula, dirección, correo) junto a **fecha de emisión, válida hasta, forma de pago y ejecutivo**.
-  4. Tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`.
-  5. Subtotal, Descuento (solo si hay), IVA y franja **TOTAL USD**; notas/condiciones si la empresa tiene.
+  4. Tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; la descripción de cada producto (si tiene) va debajo de su nombre, más pequeña y en gris.
+  5. Subtotal, Descuento (solo si hay), IVA y franja **TOTAL USD**; **Observación** (si hay) y notas/condiciones si la empresa tiene.
   6. Pie: nombre, correo, teléfono y dirección del **asesor** + web de la empresa, y el nombre del cliente.
   7. Franja gris: "Cotización N° … - Generada el dd/mm/aaaa a las hh:mm" y razón social | RUC.
 - Fechas y horas siempre en hora de Ecuador (`America/Guayaquil`), aunque el bot corra en otro servidor.

@@ -4,6 +4,8 @@ import type { ItemCotizacion, Producto } from '../../domain/tipos'
 /** Lo que el usuario escribe por producto (texto, tal como está en el input). */
 export interface EntradaProducto {
   cantidad: string
+  /** Descripción opcional de este producto en la cotización. */
+  descripcion?: string
 }
 
 export type EntradasProductos = Record<string, EntradaProducto>
@@ -37,7 +39,7 @@ export function construirItems(productos: Producto[], entradas: EntradasProducto
     if (cantidad === null) {
       errores[codigo] = { cantidad: entrada.cantidad.trim() ? 'Cantidad no válida' : 'Ingresa la cantidad' }
     } else {
-      items.push({ producto, cantidad })
+      items.push({ producto, cantidad, descripcion: entrada.descripcion })
     }
   }
 

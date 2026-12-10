@@ -1,5 +1,6 @@
 import { useId } from 'react'
 import { porcentajeDescuento, type LineaCalculada, type Totales } from '../../domain/calculos'
+import { LARGO_MAXIMO_DESCRIPCION_PRODUCTO } from '../../domain/cotizacion'
 import { formatearDolares, formatearNumero } from '../../domain/dinero'
 import type { Producto } from '../../domain/tipos'
 import { BuscadorProductos } from './BuscadorProductos'
@@ -47,7 +48,7 @@ export function CardProductos({
   function agregar(producto: Producto) {
     const entrada = entradas[producto.codigo]
     // Si ya estaba, sumar uno.
-    onCambio(producto.codigo, { cantidad: entrada ? String(sumarCantidad(entrada.cantidad, 1)) : '1' })
+    onCambio(producto.codigo, entrada ? { ...entrada, cantidad: String(sumarCantidad(entrada.cantidad, 1)) } : { cantidad: '1' })
   }
 
   return (
@@ -76,7 +77,7 @@ export function CardProductos({
 
             const cambiarCantidad = (delta: number) => {
               const nueva = sumarCantidad(entrada.cantidad, delta)
-              onCambio(codigo, nueva === 0 ? null : { cantidad: String(nueva) })
+              onCambio(codigo, nueva === 0 ? null : { ...entrada, cantidad: String(nueva) })
             }
 
             return (
@@ -100,7 +101,7 @@ export function CardProductos({
                       aria-label="Cantidad"
                       aria-invalid={error?.cantidad ? true : undefined}
                       onFocus={(e) => e.target.select()}
-                      onChange={(e) => onCambio(codigo, { cantidad: e.target.value })}
+                      onChange={(e) => onCambio(codigo, { ...entrada, cantidad: e.target.value })}
                     />
                     <button type="button" className="cantidad__boton" onClick={() => cambiarCantidad(1)} aria-label="Agregar uno">
                       +
@@ -109,6 +110,17 @@ export function CardProductos({
                 </div>
 
                 {error?.cantidad && <span className="campo__error">{error.cantidad}</span>}
+
+                <textarea
+                  className="campo__input campo__input--texto producto__descripcion"
+                  value={entrada.descripcion ?? ''}
+                  placeholder="Descripción (opcional): medidas, color, detalles…"
+                  aria-label={`Descripción de ${producto.nombre} (opcional)`}
+                  maxLength={LARGO_MAXIMO_DESCRIPCION_PRODUCTO}
+                  rows={1}
+                  autoCapitalize="sentences"
+                  onChange={(e) => onCambio(codigo, { ...entrada, descripcion: e.target.value })}
+                />
 
                 <div className="producto__pie">
                   {linea && (

@@ -121,39 +121,57 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
     texto(valor.toUpperCase(), x, y, { charSpace: 0.35, ...opciones })
   }
 
-  // 1. Logo (o iniciales si aún no hay logo) y datos de la empresa
-  let y = 14
+  // 1. Logo (o iniciales si aún no hay logo) a la izquierda y datos de la empresa a la derecha, a la misma altura
+  const yEncabezado = 14
   const logo = empresa.logo ? await cargarLogo(empresa.logo) : null
+  let anchoLogo = 18
+  let altoLogo = 18
   if (logo) {
     const { width, height } = doc.getImageProperties(logo.data)
-    let ancho = 62
-    let alto = (ancho * height) / width
-    if (alto > 20) {
-      alto = 20
-      ancho = (alto * width) / height
+    anchoLogo = 62
+    altoLogo = (anchoLogo * height) / width
+    if (altoLogo > 20) {
+      altoLogo = 20
+      anchoLogo = (altoLogo * width) / height
     }
-    doc.addImage(logo.data, logo.formato, MARGEN, y, ancho, alto)
-    y += alto + 7
+  }
+
+  // Datos de la empresa alineados a la derecha; las líneas largas se parten en el espacio libre junto al logo.
+  const anchoDatosEmpresa = DERECHA - (MARGEN + anchoLogo + 10)
+  fuente(11, 'bold', NEGRO)
+  const lineasRazonSocial: string[] = doc.splitTextToSize(seguro(empresa.razonSocial || empresa.nombreComercial), anchoDatosEmpresa)
+  fuente(8.5, 'normal', TEXTO)
+  const lineasDatos: string[] = lineasEmpresa(empresa, ejecutivo).flatMap((dato) => doc.splitTextToSize(seguro(dato), anchoDatosEmpresa))
+  const altoDatosEmpresa = lineasRazonSocial.length * 5 + 0.8 + lineasDatos.length * 4.3
+  const altoEncabezado = Math.max(altoLogo, altoDatosEmpresa)
+
+  // El logo queda centrado verticalmente con el bloque de datos.
+  const yLogo = yEncabezado + (altoEncabezado - altoLogo) / 2
+  if (logo) {
+    doc.addImage(logo.data, logo.formato, MARGEN, yLogo, anchoLogo, altoLogo)
   } else {
     doc.setDrawColor(...color)
     doc.setLineWidth(0.6)
-    doc.roundedRect(MARGEN, y, 18, 18, 3, 3, 'S')
+    doc.roundedRect(MARGEN, yLogo, 18, 18, 3, 3, 'S')
     fuente(14, 'bold', color)
-    texto(iniciales(empresa), MARGEN + 9, y + 11, { align: 'center' })
-    y += 18 + 7
+    texto(iniciales(empresa), MARGEN + 9, yLogo + 11, { align: 'center' })
   }
 
+  let y = yEncabezado + (altoEncabezado - altoDatosEmpresa) / 2 + 3.6
   fuente(11, 'bold', NEGRO)
-  texto(empresa.razonSocial || empresa.nombreComercial, MARGEN, y)
-  y += 5.5
+  for (const linea of lineasRazonSocial) {
+    texto(linea, DERECHA, y, { align: 'right' })
+    y += 5
+  }
+  y += 0.8
   fuente(8.5, 'normal', TEXTO)
-  for (const dato of lineasEmpresa(empresa, ejecutivo)) {
-    texto(dato, MARGEN, y, { maxWidth: DERECHA - MARGEN })
+  for (const linea of lineasDatos) {
+    texto(linea, DERECHA, y, { align: 'right' })
     y += 4.3
   }
 
   // 2. Franja "COTIZACIÓN" con el número
-  y += 3
+  y = yEncabezado + altoEncabezado + 6
   const altoFranja = 16
   doc.setFillColor(...FONDO_SUAVE)
   doc.rect(0, y, ANCHO, altoFranja, 'F')
@@ -200,7 +218,24 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
   })
   y = Math.max(finCliente, yDatos + 6) + 7
 
-  // 4. Tabla de productos
+  // 4. Tabla de productos. La descripción de cada producto va debajo de su nombre, más pequeña y en gris:
+  // autoTable dibuja el nombre y aquí se reserva el alto para dibujar la descripción después (didDrawCell).
+  const RELLENO_CELDA = { top: 3.2, bottom: 3.2, left: 2.5, right: 2.5 }
+  const ANCHOS_FIJOS = 10 + 17 + 27 + 16 + 28
+  const anchoTextoDescripcion = DERECHA - MARGEN - ANCHOS_FIJOS - RELLENO_CELDA.left - RELLENO_CELDA.right
+  const MM_POR_PUNTO = 25.4 / 72
+  const ALTO_LINEA_NOMBRE = 9 * 1.15 * MM_POR_PUNTO
+  const TAMANO_DESCRIPCION = 7.8
+  const ALTO_LINEA_DESCRIPCION = TAMANO_DESCRIPCION * 1.2 * MM_POR_PUNTO
+  doc.setFont('helvetica', 'normal')
+  const filasProducto = lineas.map((l) => {
+    const nombre = seguro(descripcionProducto(l.item.producto.nombre, l.item.producto.unidad))
+    doc.setFontSize(9)
+    const lineasNombre: string[] = doc.splitTextToSize(nombre, anchoTextoDescripcion)
+    doc.setFontSize(TAMANO_DESCRIPCION)
+    const descripcion: string[] = l.item.descripcion ? doc.splitTextToSize(seguro(l.item.descripcion), anchoTextoDescripcion) : []
+    return { nombre, lineasNombre: lineasNombre.length, descripcion }
+  })
   let finTabla = y
   autoTable(doc, {
     startY: y,
@@ -208,14 +243,15 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
     head: [['#', 'DESCRIPCIÓN', 'CANT.', 'P. UNIT.', 'DESC.', 'SUBTOTAL']],
     body: lineas.map((l, i) => [
       String(i + 1),
-      seguro(descripcionProducto(l.item.producto.nombre, l.item.producto.unidad)),
+      filasProducto[i].nombre,
       formatearCantidad(l.item.cantidad),
       seguro(formatearDolares(l.precioUnitarioCentavos)),
       '-',
       seguro(formatearDolares(l.subtotalCentavos)),
     ]),
     theme: 'plain',
-    styles: { font: 'helvetica', fontSize: 9, cellPadding: { top: 3.2, bottom: 3.2, left: 2.5, right: 2.5 }, textColor: TEXTO, valign: 'top' },
+    rowPageBreak: 'avoid',
+    styles: { font: 'helvetica', fontSize: 9, cellPadding: RELLENO_CELDA, textColor: TEXTO, valign: 'top' },
     headStyles: { fillColor: color, textColor: BLANCO, fontStyle: 'bold', fontSize: 7.5 },
     alternateRowStyles: { fillColor: FONDO_SUAVE },
     columnStyles: {
@@ -227,6 +263,19 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
     },
     didParseCell: (data) => {
       if (data.section === 'head') data.cell.styles.halign = data.column.index === 1 ? 'left' : data.column.index >= 2 && data.column.index !== 4 ? 'right' : 'center'
+      const fila = data.section === 'body' && data.column.index === 1 ? filasProducto[data.row.index] : undefined
+      if (fila && fila.descripcion.length > 0) {
+        // Alto para el nombre + la descripción debajo (la dibuja didDrawCell).
+        data.cell.styles.minCellHeight =
+          RELLENO_CELDA.top + fila.lineasNombre * ALTO_LINEA_NOMBRE + 1.2 + fila.descripcion.length * ALTO_LINEA_DESCRIPCION + RELLENO_CELDA.bottom
+      }
+    },
+    didDrawCell: (data) => {
+      const fila = data.section === 'body' && data.column.index === 1 ? filasProducto[data.row.index] : undefined
+      if (!fila || fila.descripcion.length === 0) return
+      fuente(TAMANO_DESCRIPCION, 'normal', GRIS)
+      const yDescripcion = data.cell.y + RELLENO_CELDA.top + fila.lineasNombre * ALTO_LINEA_NOMBRE + 1.2 + ALTO_LINEA_DESCRIPCION * 0.75
+      doc.text(fila.descripcion, data.cell.x + RELLENO_CELDA.left, yDescripcion, { lineHeightFactor: 1.2 })
     },
     didDrawPage: (data) => {
       finTabla = data.cursor?.y ?? finTabla
@@ -273,15 +322,15 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
   texto(formatearDolares(totales.totalCentavos), DERECHA - 5, yTotal + 7.3, { align: 'right' })
   y = yTotal + altoTotal + 8
 
-  // 6. Descripción de la cotización (si hay) y notas / condiciones de la empresa
-  if (cotizacion.descripcion) {
+  // 6. Observación de la cotización (si hay) y notas / condiciones de la empresa
+  if (cotizacion.observacion) {
     fuente(9, 'normal', TEXTO)
-    const partes: string[] = doc.splitTextToSize(seguro(cotizacion.descripcion), DERECHA - MARGEN)
+    const partes: string[] = doc.splitTextToSize(seguro(cotizacion.observacion), DERECHA - MARGEN)
     if (y + 6 + partes.length * 4.5 > ALTO - ALTO_FRANJA - 8) {
       doc.addPage()
       y = 20
     }
-    etiqueta('Descripción', MARGEN, y)
+    etiqueta('Observación', MARGEN, y)
     fuente(9, 'normal', TEXTO)
     texto(partes, MARGEN, y + 5, { lineHeightFactor: 1.4 })
     y += 5 + partes.length * 4.5 + 6

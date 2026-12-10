@@ -54,7 +54,7 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 ## Fase 2 — Datos del cliente
 
 - [x] Card 1 "Datos del cliente": nombre o razón social, RUC o cédula, dirección.
-- [x] (2026-12-10) Correo del cliente, opcional (se valida si se escribe). El bot también lo pregunta (*NO* lo salta).
+- [x] (2026-12-10) Correo del cliente, opcional (se valida si se escribe). El bot lo pide en el mismo mensaje de los datos del cliente (opcional).
 - [ ] (Si el negocio lo pide) teléfono, pasaporte, observaciones.
 - [x] `src/domain/validaciones.ts`: cédula (módulo 10), RUC (natural, sociedad privada, pública) y consumidor final `9999999999999`.
 - [x] Mensajes de error claros en español, junto al campo; al pulsar "Generar" se salta al primer error.
@@ -86,7 +86,10 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - [x] Nombre de archivo según AGENTS.md.
 - [x] (2026-12-10) **Nuevo diseño del PDF**, igual al del sistema del grupo, para la app y el bot: logo + datos de la empresa con el correo del asesor; franja COTIZACIÓN con el número; cliente (nombre, RUC/cédula, dirección, correo) junto a fecha de emisión, válida hasta, forma de pago y ejecutivo; tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; totales con franja TOTAL USD; pie con los datos del asesor y el nombre del cliente; franja gris con número, fecha y hora.
 - [x] (2026-12-10) App web: card 3 "Asesor y forma de pago" (nombre y correo obligatorios, se recuerda en el dispositivo; forma de pago "Contado" por defecto). Bot: usa "Contado"; el asesor lo pide en la conversación (ver abajo).
-- [x] (2026-12-10) **Descripción** general y opcional de la cotización (app web: card 3; bot: después del correo), en el PDF debajo de los totales.
+- [x] (2026-12-10) **Descripción** general y opcional de la cotización (app web: card 3; bot: después del correo), en el PDF debajo de los totales. *(Renombrada a **Observación** el mismo día, ver abajo.)*
+- [x] (2026-12-10) PDF y previsualización: **datos de la empresa a la derecha del logo**, a la misma altura (antes iban debajo).
+- [x] (2026-12-10) La descripción general pasa a llamarse **Observación**, y cada producto tiene su **descripción opcional** (app: campo debajo de cada producto agregado; bot: después de *LISTO*). En el PDF va debajo del nombre del producto.
+- [x] (2026-12-10) Bot: **nombre, RUC/cédula, dirección y correo (opcional) del cliente en un solo mensaje** (uno por línea, o separados por comas; acepta etiquetas como "RUC:" o "Correo:").
 - [x] (2026-12-10) Bot: pide nombre y correo del asesor la primera vez y los recuerda por contacto (*MIS DATOS* para cambiarlos).
 - [x] (2026-12-10) Validez 30 días y fechas/hora en zona de Ecuador (`dd/mm/aaaa`).
 - [ ] Confirmar con el negocio la numeración (¿formato del sistema `DUO-0088`?) y el texto de condiciones por empresa — ver MEMORY.md.

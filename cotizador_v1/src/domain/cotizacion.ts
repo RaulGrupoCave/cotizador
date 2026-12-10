@@ -13,27 +13,33 @@ export interface DatosCotizacion {
   precioEspecialCentavos?: number
   ejecutivo: Ejecutivo
   formaPago: string
-  /** Descripción u observaciones generales (opcional). */
-  descripcion?: string
+  /** Observación general de la cotización (opcional). */
+  observacion?: string
 }
 
-/** Largo máximo de la descripción (cabe holgada en el PDF). */
-export const LARGO_MAXIMO_DESCRIPCION = 600
+/** Largo máximo de la observación general (cabe holgada en el PDF). */
+export const LARGO_MAXIMO_OBSERVACION = 600
+/** Largo máximo de la descripción de cada producto. */
+export const LARGO_MAXIMO_DESCRIPCION_PRODUCTO = 250
 
-/** Sin espacios de más ni más de una línea en blanco seguida. */
-export function limpiarDescripcion(texto = ''): string {
+/** Sin espacios de más ni más de una línea en blanco seguida, y cortado al largo máximo. */
+export function limpiarTexto(texto = '', largoMaximo = LARGO_MAXIMO_OBSERVACION): string {
   return texto
     .split(/\r?\n/)
     .map((linea) => linea.replace(/\s+/g, ' ').trim())
     .join('\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim()
-    .slice(0, LARGO_MAXIMO_DESCRIPCION)
+    .slice(0, largoMaximo)
 }
 
 /** Arma la cotización final (datos congelados + cálculos). La usan la app web y el servidor de WhatsApp. */
 export function armarCotizacion(datos: DatosCotizacion): CotizacionLista {
-  const { lineas, totales } = calcularCotizacion(datos.items, datos.ivaPorcentaje, datos.precioEspecialCentavos)
+  const items = datos.items.map((item) => ({
+    ...item,
+    descripcion: limpiarTexto(item.descripcion, LARGO_MAXIMO_DESCRIPCION_PRODUCTO) || undefined,
+  }))
+  const { lineas, totales } = calcularCotizacion(items, datos.ivaPorcentaje, datos.precioEspecialCentavos)
   return {
     numero: datos.numero,
     fecha: datos.fecha,
@@ -53,7 +59,7 @@ export function armarCotizacion(datos: DatosCotizacion): CotizacionLista {
       telefono: datos.ejecutivo.telefono.trim(),
     },
     formaPago: datos.formaPago.trim(),
-    descripcion: limpiarDescripcion(datos.descripcion),
+    observacion: limpiarTexto(datos.observacion),
     validaHasta: sumarDias(datos.fecha, datos.empresa.diasValidez),
   }
 }
