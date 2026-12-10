@@ -5,6 +5,14 @@ import type { MensajeEntrante, Mensajero } from './mensajero'
 // Recibe: webhook de la app de Meta (campo "messages"). Envía: Graph API /<numeroId>/messages.
 // La conversación es el número de WhatsApp del cliente (wa_id), guardado como número.
 
+/**
+ * Los textos del bot marcan la negrita como Markdown (**LISTO**), que es lo que Chatwoot convierte a WhatsApp.
+ * Meta directo manda el texto tal cual, así que aquí se pasa al formato de WhatsApp (*LISTO*).
+ */
+export function aFormatoWhatsApp(texto: string): string {
+  return texto.replace(/\*\*([^*\n]+?)\*\*/g, '*$1*')
+}
+
 export interface OpcionesWhatsapp {
   token: string
   /** Phone number ID del número de WhatsApp Business (no es el teléfono). */
@@ -79,7 +87,7 @@ export function crearClienteWhatsapp({ token, numeroId, versionApi }: OpcionesWh
 
   return {
     async enviarTexto(conversacionId, texto) {
-      await enviar(conversacionId, { type: 'text', text: { body: texto, preview_url: false } })
+      await enviar(conversacionId, { type: 'text', text: { body: aFormatoWhatsApp(texto), preview_url: false } })
     },
 
     async enviarPdf(conversacionId, texto, pdf, nombreArchivo) {
@@ -90,7 +98,7 @@ export function crearClienteWhatsapp({ token, numeroId, versionApi }: OpcionesWh
       formulario.append('file', new Blob([pdf as BlobPart], { type: 'application/pdf' }), nombreArchivo)
       const { id } = (await llamar('/media', formulario, false)) as { id?: string }
       if (!id) throw new Error('Meta no devolvió el id del PDF subido')
-      await enviar(conversacionId, { type: 'document', document: { id, filename: nombreArchivo, caption: texto.slice(0, 1024) } })
+      await enviar(conversacionId, { type: 'document', document: { id, filename: nombreArchivo, caption: aFormatoWhatsApp(texto).slice(0, 1024) } })
     },
 
     async pasarAHumano(conversacionId, motivo) {
