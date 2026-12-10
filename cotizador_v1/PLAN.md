@@ -2,16 +2,20 @@
 
 Plan de trabajo de la **primera versión**. Marcar `[x]` al completar cada tarea.
 Lineamientos en [AGENTS.md](AGENTS.md); decisiones y contexto en [MEMORY.md](MEMORY.md).
+Bot de cotizaciones por WhatsApp (fuera del alcance original de la v1; Meta directo o Chatwoot): [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md). Usa la misma configuración, cálculos y plantilla de PDF que la app.
+
+> El código del bot, las 4 empresas y el PDF nuevo están en la rama `docs/plan-chatwoot` (carpeta `cotizador-bot-whatsapp`), todavía sin unir a `main`.
 
 ## Objetivo de la v1
 
-Una app web instalable en el celular (PWA) donde el usuario escoge la empresa emisora, ingresa los datos del cliente, agrega productos con los precios de esa empresa y genera un **PDF de cotización** que puede descargar o compartir.
+Una app web instalable en el celular (PWA) donde el usuario escoge la empresa emisora, ingresa los datos del cliente, agrega productos con los precios de esa empresa y genera un **PDF de cotización** (mismo diseño que el sistema de cotizaciones del grupo) que puede descargar o compartir.
 
 ## Flujo del usuario
 
 ```
 [Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades]
-        → [4. Resumen y totales] → [5. Generar PDF: descargar / compartir]
+        → [4. Asesor y forma de pago] → [5. Previsualización y totales]
+        → [6. Generar PDF: descargar / compartir]
                                          ↓
                                   [Historial en el dispositivo]
 ```
@@ -38,18 +42,20 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 
 ## Fase 1 — Empresas y listas de precios
 
-- [x] `src/config/empresas.ts` con el catálogo de empresas (DuoPrint y TechLed): id, nombre comercial, descripción corta, razón social, RUC, dirección, teléfono, correo, logo, color principal, prefijo de numeración, notas/condiciones por defecto, días de validez.
-- [x] `src/config/precios/<empresa>.ts`: lista de productos/servicios por empresa (código, nombre, unidad, precio en centavos, si grava IVA). Hoy con 5 productos de ejemplo por empresa.
-- [x] (2026-12-10) 4 empresas (Duocell, DuoPrint, Positronics, TechLed) y listas reales en CSV (`src/config/precios/listas/`), las mismas para la app web y el bot. Hoy las 4 listas son el mismo catálogo de 92 productos sacado del sistema del grupo. *(En la rama `docs/plan-chatwoot`.)*
-- [ ] Cargar datos reales de las empresas y sus logos (hoy hay placeholders marcados `POR CONFIRMAR`) — ver pendientes en MEMORY.md.
-- [x] Pantalla **"Escoger empresa"**: dos tarjetas con borde redondeado (según boceto), espacio para logo, nombre y descripción corta. Se marca la "Última usada".
+- [x] `src/config/empresas.ts` con el catálogo de empresas: id, nombre comercial, descripción corta, razón social, RUC, dirección, teléfono, correo, web, logo, color principal, prefijo de numeración, notas/condiciones por defecto, días de validez.
+- [x] ~~`src/config/precios/<empresa>.ts` con 5 productos de ejemplo~~ → reemplazado por las listas CSV (abajo).
+- [x] (2026-12-10) 4 empresas (Duocell, DuoPrint, Positronics, TechLed) y listas reales en CSV (`src/config/precios/listas/`), las mismas para la app web y el bot. Hoy las 4 listas son el mismo catálogo de 92 productos sacado del sistema del grupo.
+- [x] (2026-12-10) Logos sin fondo de las 4 empresas (`public/logos/<id>.png`), RUC, dirección, teléfono, web y color tomados de las cotizaciones del sistema del grupo.
+- [ ] Datos que faltan (descripción corta, correo general, teléfono de Positronics, prefijos `DC`/`PS`) — ver pendientes en MEMORY.md.
+- [x] Pantalla **"Escoger empresa"**: una tarjeta por empresa con borde redondeado (según boceto), logo y descripción corta (sin logo: iniciales + nombre). Se marca la "Última usada".
 
 **Aceptación:** al escoger una empresa, el resto del flujo usa solo sus datos y precios. Agregar una empresa nueva no requiere tocar componentes.
 
 ## Fase 2 — Datos del cliente
 
 - [x] Card 1 "Datos del cliente": nombre o razón social, RUC o cédula, dirección.
-- [ ] (Si el negocio lo pide) teléfono, correo, pasaporte, observaciones.
+- [x] (2026-12-10) Correo del cliente, opcional (se valida si se escribe). El bot también lo pregunta (*NO* lo salta).
+- [ ] (Si el negocio lo pide) teléfono, pasaporte, observaciones.
 - [x] `src/domain/validaciones.ts`: cédula (módulo 10), RUC (natural, sociedad privada, pública) y consumidor final `9999999999999`.
 - [x] Mensajes de error claros en español, junto al campo; al pulsar "Generar" se salta al primer error.
 - [ ] Autocompletar clientes ya usados antes en el dispositivo (buscar por cédula/RUC o nombre).
@@ -72,12 +78,16 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 ## Fase 4 — Generación del PDF
 
 - [x] Librería de PDF en el cliente: **`jsPDF` + `jspdf-autotable`**, cargada bajo demanda (import dinámico) para no pesar en la carga inicial.
-- [x] Plantilla única parametrizada por empresa (`src/features/pdf/generarPdf.ts`): logo (o iniciales), datos de la empresa, número y fecha, validez, datos del cliente, tabla de ítems, subtotal, descuento, IVA, total, notas/condiciones, color de la empresa.
+- [x] Plantilla única parametrizada por empresa (`src/features/pdf/generarPdf.ts`): logo (o iniciales), datos de la empresa, número y fecha, validez, datos del cliente, tabla de ítems, subtotal, descuento, IVA, total, notas/condiciones, color de la empresa. La usan la app y el bot.
 - [x] Numeración consecutiva por empresa (`<PREFIJO>-000001`), guardada en el dispositivo (`src/storage/numeracion.ts`). Si se vuelve a editar y generar, se conserva el mismo número.
-- [x] Card 3 "Previsualización" con los datos de la empresa escogida, cliente, ítems y totales, y botón **Generar cotización**.
-- [x] Al generar: se ocultan los cards 1 y 2 y queda **solo la previsualización** con 3 botones: **Enviar por WhatsApp**, **Descargar PDF**, **Enviar por correo**; más "Editar cotización" y "Nueva cotización".
+- [x] Card 4 "Previsualización" (antes card 3) con el mismo diseño del PDF y botón **Generar cotización**.
+- [x] Al generar: se ocultan los cards 1 a 3 y queda **solo la previsualización** con 3 botones: **Enviar por WhatsApp**, **Descargar PDF**, **Enviar por correo**; más "Editar cotización" y "Nueva cotización".
 - [x] **Descargar**; **WhatsApp** y **correo**: en celular abren el menú Compartir del sistema con el PDF adjunto; en computadora descargan el PDF y abren WhatsApp Web / el programa de correo con el mensaje listo.
 - [x] Nombre de archivo según AGENTS.md.
+- [x] (2026-12-10) **Nuevo diseño del PDF**, igual al del sistema del grupo, para la app y el bot: logo + datos de la empresa con el correo del asesor; franja COTIZACIÓN con el número; cliente (nombre, RUC/cédula, dirección, correo) junto a fecha de emisión, válida hasta, forma de pago y ejecutivo; tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; totales con franja TOTAL USD; pie con los datos del asesor y el nombre del cliente; franja gris con número, fecha y hora.
+- [x] (2026-12-10) App web: card 3 "Asesor y forma de pago" (nombre y correo obligatorios, se recuerda en el dispositivo; forma de pago "Contado" por defecto). Bot: toma el asesor de `EJECUTIVO_*` en `servidor/.env` y usa "Contado".
+- [x] (2026-12-10) Validez 30 días y fechas/hora en zona de Ecuador (`dd/mm/aaaa`).
+- [ ] Confirmar con el negocio la numeración (¿formato del sistema `DUO-0088`?) y el texto de condiciones por empresa — ver MEMORY.md.
 - [ ] Probar WhatsApp y correo en un Android y un iPhone reales.
 
 **Aceptación:** el PDF se ve bien en celular y al imprimir en A4; se puede compartir por WhatsApp desde Android.

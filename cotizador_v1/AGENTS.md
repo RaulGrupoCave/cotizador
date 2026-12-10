@@ -7,10 +7,13 @@ Antes de empezar, leer también [PLAN.md](PLAN.md) (qué se va a hacer y en qué
 
 Aplicación web para **generar cotizaciones en PDF**. Un usuario:
 
-1. **Escoge la empresa** que emite la cotización (el grupo tiene varias empresas; cada una tiene su propio logo, datos y lista de precios).
-2. **Ingresa los datos del cliente**: nombre / razón social, cédula o RUC, dirección, teléfono, correo, etc.
+1. **Escoge la empresa** que emite la cotización. Son 4: **Duocell, DuoPrint, Positronics y TechLed**; cada una tiene su propio logo, datos, color y lista de precios.
+2. **Ingresa los datos del cliente**: nombre / razón social, cédula o RUC, dirección y correo (opcional).
 3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad) y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
-4. **Revisa la previsualización y genera/descarga/comparte el PDF** de la cotización con los datos y precios de esa empresa.
+4. **Ingresa sus datos de asesor** (nombre, correo, teléfono) y la forma de pago; se recuerdan en el dispositivo.
+5. **Revisa la previsualización y genera/descarga/comparte el PDF** de la cotización con los datos y precios de esa empresa.
+
+Además hay un **bot de WhatsApp** (`servidor/`) que arma la misma cotización conversando paso a paso y envía **el mismo PDF**. Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
 
 La app debe poder **instalarse como ícono en la pantalla de inicio del celular** (PWA) y usarse desde ahí como si fuera una app nativa. El uso principal es desde el teléfono.
 
@@ -25,7 +28,8 @@ Esta es la **versión 1 (v1)**: el objetivo es que funcione de punta a punta de 
 | Gestor de paquetes | **pnpm** (no usar npm ni yarn; existe `pnpm-lock.yaml`) |
 | PWA | `vite-plugin-pwa` (manifest + service worker) |
 | PDF | `jsPDF` + `jspdf-autotable`, en el navegador y cargado bajo demanda (`src/features/pdf/`) |
-| Persistencia v1 | Local en el dispositivo (IndexedDB / localStorage). Sin backend en v1 |
+| Persistencia v1 | App: local en el dispositivo (IndexedDB / localStorage), sin backend |
+| Bot de WhatsApp | `servidor/`: Node 24 + `tsx`, `node:http`, SQLite (`node:sqlite`); canal Meta directo o Chatwoot |
 | Lint | ESLint (`pnpm lint`) |
 
 Comandos:
@@ -37,6 +41,8 @@ pnpm build
 pnpm lint
 pnpm test
 pnpm preview
+pnpm servidor      # bot de WhatsApp (necesita servidor/.env)
+pnpm bot:probar    # simulador del bot en la consola
 ```
 
 ## 3. Estructura de carpetas (objetivo)
@@ -46,17 +52,24 @@ src/
   main.tsx               # entrada
   App.tsx                # rutas / flujo de pasos
   config/
-    empresas.ts          # catálogo de empresas emisoras (datos, logo, colores)
+    empresas.ts          # catálogo de empresas emisoras (datos, web, logo, colores, validez)
+    condiciones.ts       # forma de pago por defecto
+    impuestos.ts         # % de IVA
     precios/             # listas/lista_producto_<empresa>.csv (una por empresa, la usan la app y el bot) + leerLista.ts
   domain/
-    tipos.ts             # tipos: Empresa, Cliente, ItemCotizacion, Cotizacion
+    tipos.ts             # tipos: Empresa, Cliente, Ejecutivo, ItemCotizacion, Cotizacion, CotizacionLista
     calculos.ts          # subtotal, descuentos, IVA, total (funciones puras)
-    validaciones.ts      # cédula / RUC Ecuador, correo, teléfono
+    cotizacion.ts        # armarCotizacion(): cotización final (app y bot)
+    hoja.ts              # textos de la hoja compartidos por la previsualización y el PDF
+    formato.ts           # fechas (hora de Ecuador), cantidades, nombres de archivo
+    validaciones.ts      # cédula / RUC Ecuador, correo, datos del asesor
   features/
     empresa/             # pantalla de selección de empresa
-    cliente/             # formulario de datos del cliente
-    items/               # selección de productos y cantidades
-    pdf/                 # plantilla y generación del PDF
+    cliente/             # card 1: datos del cliente
+    items/               # card 2: selección de productos y cantidades
+    asesor/              # card 3: asesor y forma de pago
+    cotizacion/          # pantalla, previsualización (HojaCotizacion) y vista final
+    pdf/                 # plantilla (generarPdf.ts) y compartir
     historial/           # cotizaciones guardadas en el dispositivo
   storage/               # acceso a IndexedDB/localStorage
   components/            # componentes UI reutilizables (solo .tsx, sin CSS)
@@ -69,7 +82,9 @@ src/
     items/               # buscador, productos agregados, resumen de precios
 public/
   icons/                 # íconos PWA (192, 512, maskable, apple-touch-icon)
-  logos/                 # logos de cada empresa
+  logos/                 # <id>.png: logo de cada empresa, PNG sin fondo
+servidor/                # bot de WhatsApp (conversación, canales, SQLite); usa src/config, src/domain y src/features/pdf
+  .env.example           # variables: canales, EJECUTIVO_* (asesor de las cotizaciones del bot)
 ```
 
 ## 4. Reglas de trabajo
@@ -89,9 +104,10 @@ public/
 - Colores y medidas siempre con las variables de `base/variables.css`; el color de la empresa llega como `--color-empresa`.
 
 ### Empresas y precios
-- **Nunca** escribir datos de una empresa (nombre, RUC, logo, precios) directamente en componentes. Todo sale de `src/config/empresas.ts` y de las listas CSV de `src/config/precios/listas/`.
+- **Nunca** escribir datos de una empresa (nombre, RUC, logo, precios) directamente en componentes ni en el bot. Todo sale de `src/config/empresas.ts` y de las listas CSV de `src/config/precios/listas/`.
 - Agregar una empresa nueva debe ser: agregar su entrada en la configuración + su lista de precios + su logo. Sin tocar la lógica.
-- La empresa seleccionada determina: encabezado y logo del PDF, lista de precios disponible, colores del PDF, condiciones/notas al pie y numeración de la cotización.
+- La empresa seleccionada determina: encabezado y logo del PDF, lista de precios disponible, colores del PDF, días de validez, condiciones/notas al pie y numeración de la cotización.
+- Logos: PNG **sin fondo**, recortados al borde del dibujo, en `public/logos/<id>.png` (el logo ya trae el nombre de la empresa).
 
 ### Dinero y cálculos
 - Toda la lógica de cálculo vive en `src/domain/calculos.ts` como **funciones puras** y testeables.
@@ -102,16 +118,25 @@ public/
 
 ### Datos del cliente
 - Validar **cédula ecuatoriana** (10 dígitos, algoritmo módulo 10) y **RUC** (13 dígitos, persona natural / sociedad privada / pública). Se acepta "Consumidor final" (`9999999999999`). Pasaporte: pendiente si el negocio lo pide.
-- Los datos personales de clientes **no se envían a ningún servidor externo** en v1; se quedan en el dispositivo.
+- Los datos personales de clientes **no se envían a ningún servidor externo** desde la app; se quedan en el dispositivo. Excepción aprobada: el bot de WhatsApp los procesa en su propio servidor.
+- Los datos del asesor no van en el código: en la app los escribe el asesor (se guardan en el dispositivo) y en el bot salen de `EJECUTIVO_*` en `servidor/.env`.
 - No registrar datos personales en `console.log`.
 
 ### PDF
-- Un solo componente/plantilla de PDF parametrizado por empresa; no duplicar plantillas por empresa.
-- El PDF debe incluir: logo y datos de la empresa, número y fecha de la cotización, validez, datos del cliente, tabla de ítems (cantidad, descripción, precio unitario, subtotal), subtotal, descuento, IVA, total, y notas/condiciones.
+- Un solo componente/plantilla de PDF parametrizado por empresa, **el mismo para la app y el bot**; no duplicar plantillas por empresa ni por canal.
+- El diseño copia el de las cotizaciones del sistema del grupo. Orden del PDF:
+  1. Logo; razón social, RUC, dirección, teléfono, **correo del asesor** y web.
+  2. Franja **COTIZACIÓN** con el número en el color de la empresa.
+  3. Cliente (nombre, RUC/cédula, dirección, correo) junto a **fecha de emisión, válida hasta, forma de pago y ejecutivo**.
+  4. Tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`.
+  5. Subtotal, Descuento (solo si hay), IVA y franja **TOTAL USD**; notas/condiciones si la empresa tiene.
+  6. Pie: nombre, correo, teléfono y dirección del **asesor** + web de la empresa, y el nombre del cliente.
+  7. Franja gris: "Cotización N° … - Generada el dd/mm/aaaa a las hh:mm" y razón social | RUC.
+- Fechas y horas siempre en hora de Ecuador (`America/Guayaquil`), aunque el bot corra en otro servidor.
 - Nombre del archivo: `Cotizacion-<EMPRESA>-<NUMERO>-<CLIENTE>.pdf` (sin espacios ni tildes).
 - Botones de la vista final: **Enviar por WhatsApp**, **Descargar PDF**, **Enviar por correo**. En celular, WhatsApp y correo usan el menú Compartir (Web Share API) con el PDF adjunto; en computadora, descargan el PDF y abren WhatsApp Web / `mailto:` con el mensaje (`src/features/pdf/compartir.ts`).
 - El PDF usa fuentes estándar: evitar caracteres fuera de Latin-1 (ej. `−`, `•`); `seguro()` en `generarPdf.ts` los reemplaza.
-- La previsualización (`HojaCotizacion.tsx`) y el PDF deben mostrar lo mismo: si cambias uno, cambia el otro.
+- La previsualización (`HojaCotizacion.tsx`) y el PDF deben mostrar lo mismo: si cambias uno, cambia el otro. Los textos comunes salen de `src/domain/hoja.ts`.
 
 ### PWA
 - Mantener `manifest` con `name`, `short_name`, `icons` (192, 512, maskable), `display: "standalone"`, `theme_color`, `background_color`, `start_url`.

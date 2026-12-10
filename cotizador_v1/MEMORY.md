@@ -2,14 +2,17 @@
 
 Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada decisión nueva (con fecha) y mover los pendientes a "Decisiones" cuando se resuelvan.
 
+> **Dónde está el código (2026-12-10):** el bot de WhatsApp (`servidor/`), las 4 empresas, las listas CSV y el diseño nuevo del PDF están en la rama **`docs/plan-chatwoot`** (carpeta `GrupoCave\cotizador-bot-whatsapp`), todavía sin unir a `main`. Este archivo, PLAN.md y AGENTS.md se mantienen **iguales en `main` y en esa rama**.
+
 ## Contexto esencial
 
 - Proyecto: **Cotizador v1** de **Grupo Cave**. Primera versión.
-- Qué hace: app web para generar **cotizaciones en PDF** a partir de datos del cliente y productos con precios.
-- **Multi-empresa**: el grupo tiene varias empresas que cotizan. Lo **primero** que hace el usuario es escoger la empresa emisora; esa elección define logo, datos, lista de precios, numeración y condiciones del PDF.
+- Qué hace: app web para generar **cotizaciones en PDF** a partir de datos del cliente y productos con precios. Además hay un **bot de WhatsApp** que arma la misma cotización y manda el mismo PDF.
+- **Multi-empresa**: el grupo tiene **4 empresas** que cotizan (Duocell, DuoPrint, Positronics, TechLed). Lo **primero** que hace el usuario es escoger la empresa emisora; esa elección define logo, datos, colores, lista de precios, numeración y condiciones del PDF.
 - Se usa principalmente **desde el celular**, instalada como ícono en la pantalla de inicio (**PWA**).
-- País: **Ecuador** → identificación con **cédula (10 dígitos) o RUC (13 dígitos)**, moneda **USD**, IVA aplicable.
-- Idioma de la app y del PDF: **español**.
+- País: **Ecuador** → identificación con **cédula (10 dígitos) o RUC (13 dígitos)**, moneda **USD**, IVA 15 %.
+- Idioma de la app, del bot y del PDF: **español**.
+- El grupo ya tiene un sistema de cotizaciones en producción (automatix.com.ec, PHP, lo mantiene otra persona). **El PDF de este proyecto copia el diseño de ese sistema** (ver 2026-12-10).
 
 ## Decisiones tomadas
 
@@ -17,51 +20,61 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 |---|---|
 | 2026-12-07 | Stack: Vite + React 19 + TypeScript, gestor **pnpm**. |
 | 2026-12-07 | La app es una **PWA** instalable (`vite-plugin-pwa`), con funcionamiento sin conexión. |
-| 2026-12-07 | El PDF se genera **en el navegador** (sin servidor). |
-| 2026-12-07 | v1 **sin backend**: clientes, historial y numeración se guardan en el dispositivo (IndexedDB/localStorage). |
+| 2026-12-07 | El PDF de la app se genera **en el navegador** (sin servidor). |
+| 2026-12-07 | La app web va **sin backend**: clientes, historial y numeración se guardan en el dispositivo (IndexedDB/localStorage). (El bot sí tiene servidor, ver 2026-12-08.) |
 | 2026-12-07 | Empresas y listas de precios viven en archivos de configuración (`src/config/`), no en componentes. |
 | 2026-12-07 | Montos se manejan en **centavos (enteros)**; el IVA es configurable. |
 | 2026-12-07 | Una sola plantilla de PDF parametrizada por empresa. |
 | 2026-12-07 | ~~Las empresas emisoras son dos: DuoPrint y TechLed.~~ Reemplazado el 2026-12-10: son **cuatro** (ver abajo). |
-| 2026-12-10 | Las empresas emisoras son **cuatro**, en este orden: **Duocell (`duocell`, `DC`), DuoPrint (`duoprint`, `DP`), Positronics (`positronics`, `PS`) y TechLed (`techled`, `TL`)**, en la app web y en el bot. Prefijos `DC` y `PS` supuestos. |
-| 2026-12-10 | **Listas de productos en CSV**, una por empresa: `src/config/precios/listas/lista_producto_<id>.csv`. **La app web y el bot leen los mismos archivos** (lector común `src/config/precios/leerLista.ts`). Se acabaron las listas de ejemplo en `.ts`. |
-| 2026-12-07 | Pantalla de selección: tarjetas con borde negro redondeado (boceto del usuario). **El logo va a la izquierda del nombre** (pedido del usuario), con la descripción corta debajo del nombre. En celular las tarjetas van una debajo de otra; desde 640px, lado a lado. Sin logo, se muestra un recuadro punteado con las iniciales. |
+| 2026-12-07 | Pantalla de selección: tarjetas con borde negro redondeado (boceto del usuario). **El logo va a la izquierda del nombre** (pedido del usuario), con la descripción corta debajo del nombre. *(2026-12-10: los logos reales ya traen el nombre, así que la tarjeta muestra el logo y la descripción debajo, sin repetir el nombre.)* En celular las tarjetas van una debajo de otra; desde 640px, lado a lado. Sin logo, se muestra un recuadro punteado con las iniciales. |
 | 2026-12-07 | La última empresa usada se guarda en `localStorage` (`cotizador.ultimaEmpresa`) y se marca en la tarjeta; no se salta la selección. |
-| 2026-12-07 | Pantalla de cotización = **3 cards**: (1) cliente: nombre, RUC/cédula, dirección; (2) productos con su precio; (3) previsualización + botón "Generar cotización". La previsualización usa los datos de la empresa escogida. |
+| 2026-12-07 | ~~Pantalla de cotización = 3 cards.~~ Desde el 2026-12-10 son **4 cards**: (1) cliente: nombre, RUC/cédula, dirección, correo (opcional); (2) productos con su precio; (3) asesor y forma de pago; (4) previsualización + botón "Generar cotización". La previsualización usa los datos de la empresa escogida. |
 | 2026-12-07 | **Clientes especiales: NO se ingresa % de descuento.** Se ingresa el **valor TOTAL a cobrar, sin IVA** (`Cotizacion.precioEspecialCentavos`), en un único input en el resumen del card 2, junto al precio normal. **No hay precio especial por producto** (decisión del usuario: el precio especial es sobre el producto final). Descuento = precio normal − precio especial; no se permite un precio especial mayor al normal. |
-| 2026-12-07 | Totales de la cotización: **Subtotal → Descuento → IVA 15 % → Total**. El descuento va antes del IVA (el IVA se calcula sobre el subtotal con descuento). Si hubiera productos sin IVA, el descuento se reparte en proporción entre la base con IVA y la base 0 %. La fila Descuento se muestra siempre ($0,00 si no hay). |
+| 2026-12-07 | Totales de la cotización: **Subtotal → Descuento → IVA 15 % → Total**. El descuento va antes del IVA (el IVA se calcula sobre el subtotal con descuento). Si hubiera productos sin IVA, el descuento se reparte en proporción entre la base con IVA y la base 0 %. ~~La fila Descuento se muestra siempre.~~ Desde el 2026-12-10 la fila Descuento **solo aparece si hay descuento** (como en el sistema del grupo). |
 | 2026-12-07 | Card 2: los productos se agregan con un **input buscador** que al enfocarse despliega la lista completa y filtra al escribir (`BuscadorProductos.tsx`, patrón ARIA combobox). Solo se pueden elegir productos de la lista de precios; si no hay coincidencias se muestra "No se encontró…". Los agregados se muestran en el orden en que se eligieron. |
 | 2026-12-07 | Cambiar de empresa reinicia el formulario (cada empresa tiene productos distintos). |
 | 2026-12-07 | RUC de sociedades: no se exige el dígito verificador módulo 11 (el SRI emite RUC que no lo cumplen); sí se exige para cédula y RUC de persona natural. |
 | 2026-12-07 | Pruebas con **Vitest** (`pnpm test`), junto al código (`*.test.ts`). |
 | 2026-12-07 | **PDF con `jsPDF` + `jspdf-autotable`**, generado en el navegador y cargado bajo demanda (`import()` en `VistaCotizacionGenerada`). El PDF se prepara apenas se muestra la vista final, para que los botones respondan al instante (los celulares exigen que "Compartir" ocurra justo después del toque). |
 | 2026-12-07 | Al pulsar **Generar cotización** solo queda la previsualización (con número) y los botones **Enviar por WhatsApp**, **Descargar PDF**, **Enviar por correo**, más **Editar** y **Nueva cotización**. El número se asigna al generar y se conserva si se edita y se vuelve a generar. |
-| 2026-12-07 | WhatsApp y correo **no permiten adjuntar archivos desde una web** (wa.me / mailto). Por eso: en celular (pantalla táctil + Web Share API con archivos) se abre el menú **Compartir** del sistema con el PDF adjunto y la persona elige WhatsApp o su correo; en computadora se **descarga el PDF** y se abre WhatsApp Web / el programa de correo con el mensaje listo para adjuntarlo. Como no pedimos teléfono ni correo del cliente, se elige el contacto en WhatsApp / se escribe el destinatario en el correo. |
+| 2026-12-07 | WhatsApp y correo **no permiten adjuntar archivos desde una web** (wa.me / mailto). Por eso: en celular (pantalla táctil + Web Share API con archivos) se abre el menú **Compartir** del sistema con el PDF adjunto y la persona elige WhatsApp o su correo; en computadora se **descarga el PDF** y se abre WhatsApp Web / el programa de correo con el mensaje listo para adjuntarlo. No se pide el teléfono del cliente, así que se elige el contacto en WhatsApp / se escribe el destinatario en el correo. |
 | 2026-12-07 | **Estilos separados del código** (pedido del usuario): todos los CSS están en `src/styles/` agrupados (`base/`, `componentes/`, `empresa/`, `cotizacion/`, `items/`) y se cargan solo desde `src/styles/main.css`. Ningún componente importa CSS ni hay `.css` junto a los `.tsx`. |
+| 2026-12-08 | **Bot de cotizaciones por WhatsApp** (ver [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md)): backend en `servidor/` (Node 24 + `tsx`, `node:http`, SQLite con `node:sqlite`). Excepción aprobada: los datos del cliente que llegan por WhatsApp se procesan en ese servidor. El servidor reutiliza `src/domain`, `src/config` y la plantilla de `src/features/pdf` (no duplicar precios ni plantilla). Variables en `servidor/.env` (ver `servidor/.env.example`). |
+| 2026-12-08 | El bot funciona **sin IA** (decisión del usuario): busca productos por palabras/código en la lista de precios y pregunta paso a paso. Nunca inventa productos ni precios. Flujo actual (2026-12-10): **empresa → productos → LISTO → nombre → cédula/RUC → dirección → correo → resumen → SÍ**. |
+| 2026-12-08 | El bot **no aplica precio especial**. Numeración del servidor: `DP-W-000001` (consecutivo en SQLite, distinto del de la app). |
+| 2026-12-08 | Dos canales, cada uno se activa con sus variables: **WhatsApp Cloud API de Meta directo** (`WHATSAPP_TOKEN`, `servidor/whatsapp.ts`, webhook `GET/POST /webhooks/whatsapp` con firma `X-Hub-Signature-256`) y **Chatwoot** (`CHATWOOT_URL`, Agent Bot). La conversación por Meta es el número del cliente; en los registros solo se muestran sus últimos 4 dígitos. Sin Chatwoot no hay bandeja de asesores: `ASESOR` solo queda en el registro del servidor. |
+| 2026-12-08 | Chatwoot Cloud (cuenta 201551, bandeja **Raume WhatsApp** +593 98 573 6875): su formulario de bot no da secreto de firma, así que el webhook se protege con `CLAVE_RUTA_WEBHOOK` (`/webhooks/chatwoot/<clave>`). **Bloquea la API sin plan activo** (403): el bot quedó **desconectado** de esa bandeja (detalle abajo). |
+| 2026-12-08 | Meta: negocio **RAUME**, app **PRUEBA AUTOMATICA**. El webhook a nivel de app del número real de Raume va a Chatwoot: **no cambiarlo**. Las pruebas usan el **número de prueba de Meta** (+1 555 158 4194) con un webhook propio por número (`pnpm bot:conectar-meta <url>`), y solo responde a los teléfonos de su lista de destinatarios permitidos. |
+| 2026-12-08 | `generarPdf.ts` recibe un `cargarLogo` inyectable (navegador: fetch; servidor: lee `public/`) y tiene `generarPdfBytes()`. La cotización final se arma con `armarCotizacion()` (`src/domain/cotizacion.ts`) en app y servidor. |
+| 2026-12-10 | Las empresas emisoras son **cuatro**, en este orden: **Duocell (`duocell`, `DC`), DuoPrint (`duoprint`, `DP`), Positronics (`positronics`, `PS`) y TechLed (`techled`, `TL`)**, en la app web y en el bot. Prefijos `DC` y `PS` supuestos. En el bot, **la persona elige la empresa al empezar** (ya no se deduce de los productos). |
+| 2026-12-10 | **Listas de productos en CSV**, una por empresa: `src/config/precios/listas/lista_producto_<id>.csv`. **La app web y el bot leen los mismos archivos** (lector común `src/config/precios/leerLista.ts`; el bot usa `servidor/catalogo.ts`). Se acabaron las listas de ejemplo en `.ts`. |
+| 2026-12-10 | **Diseño del PDF = el de las cotizaciones del sistema del grupo** (capturas del usuario), el mismo en la app web y en el bot: una sola plantilla (`src/features/pdf/generarPdf.ts`), la previsualización `HojaCotizacion.tsx` con el mismo diseño, y los textos compartidos en `src/domain/hoja.ts`. Orden: logo + razón social, RUC, dirección, teléfono, **correo del asesor** y web → franja **COTIZACIÓN** con el número en una píldora → **cliente** (nombre, RUC/cédula, dirección, correo) junto a **fecha de emisión, válida hasta, forma de pago, ejecutivo** → tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal` → Subtotal, (Descuento), IVA, franja **TOTAL USD** → pie con nombre, correo, teléfono y dirección del **asesor** + web, y el nombre del cliente → franja gris "Cotización N° … - Generada el … a las …" + razón social y RUC. |
+| 2026-12-10 | Datos de las empresas tomados de las capturas del sistema: RUC, dirección, teléfono, web. Colores de marca: Duocell `#e20606`, DuoPrint `#d40000`, Positronics `#23221e`, TechLed `#0122d3`. Logos **sin fondo** (PNG enviados por el usuario, recortados) en `public/logos/<id>.png`. Validez **30 días** (en el sistema: emisión 10/12/2026 → válida hasta 09/01/2027). |
+| 2026-12-10 | **Asesor/ejecutivo** (`Ejecutivo` en `tipos.ts`): su correo va en el encabezado y su nombre, correo y teléfono en el pie, con la dirección y la web de la empresa. Sin teléfono del asesor se usa el de la empresa. **App web:** card 3 "Asesor y forma de pago" (nombre y correo obligatorios), guardado en `localStorage` (`cotizador.asesor`). **Bot:** lo agrega solo, desde `EJECUTIVO_NOMBRE`, `EJECUTIVO_CORREO`, `EJECUTIVO_TELEFONO` de `servidor/.env` (nunca en el código). Si están vacíos, salen la razón social y el teléfono de la empresa. |
+| 2026-12-10 | **Forma de pago** por defecto "Contado" (`src/config/condiciones.ts`). La app permite cambiarla; el bot siempre usa la de por defecto. |
+| 2026-12-10 | **Correo del cliente**: opcional en la app (se valida si se escribe). El bot lo pregunta después de la dirección; *NO* / *NO TIENE* lo salta. |
+| 2026-12-10 | Columna **Desc.** de la tabla como en el sistema; en v1 siempre va "-" porque el descuento es sobre el total (fila Descuento). En celulares de menos de 420 px la previsualización oculta esa columna para que quepa; el PDF siempre la tiene. |
+| 2026-12-10 | Fechas y hora de la cotización siempre en hora de Ecuador (`America/Guayaquil`), formato `dd/mm/aaaa`, aunque el bot corra en un servidor con otra zona. |
+| 2026-12-10 | La numeración **no** se cambió al formato del sistema (`DCL-0001`, `DUO-0088`…) para no repetir números que ya existen allá. Pendiente de confirmar abajo. |
 
 ## Pendientes por confirmar con el negocio
 
-- [ ] Datos de DuoPrint y TechLed: razón social, RUC, dirección, teléfono, correo, logo (PNG/SVG, va en `public/logos/`) y color de marca. Las descripciones actuales ("Impresión y artes gráficas", "Iluminación y pantallas LED") y los colores son supuestos.
-- [ ] Lista de precios real de cada empresa (hoy hay 5 productos de ejemplo por empresa en `src/config/precios/`). ¿Precios incluyen o no IVA? (hoy se asume que NO).
+- [ ] Datos de las empresas: ya están razón social, RUC, dirección, teléfono, web, logo y color (2026-12-10). Faltan la descripción corta de Duocell y Positronics, el teléfono de Positronics y si hay un correo general por empresa (hoy en el PDF va el del asesor). Las descripciones de DuoPrint y TechLed son supuestas.
+- [ ] ¿Cada empresa tiene su propia lista de productos? Hoy las 4 listas son el mismo catálogo de 92 productos. ¿Los precios del sistema son sin IVA? (se asume que sí).
 - [ ] Porcentaje de IVA (hoy 15 % en `src/config/impuestos.ts`) y si hay productos con tarifa 0%.
 - [ ] Confirmar que el precio especial se escribe **sin IVA** (hoy así). Si los vendedores piensan en el valor final con IVA, habría que cambiarlo.
-- [ ] Días de validez de la cotización y texto de condiciones (forma de pago, tiempo de entrega, etc.) por empresa.
+- [ ] Texto de condiciones (tiempo de entrega, etc.) por empresa. Validez: 30 días (igual al sistema); forma de pago: "Contado" por defecto.
 - [ ] ¿Se necesita cotizar productos que no están en la lista de precios (escritos a mano)?
 - [ ] ¿Hay un precio especial mínimo (tope de descuento)?
-- [ ] Formato de numeración (prefijo por empresa, ¿consecutivo por dispositivo es aceptable en v1?).
+- [ ] Numeración: el sistema del grupo usa `DCL-0001`, `DUO-0088`, `POSI-0001`, `TEC-0100`. La app y el bot siguen con `DC/DP/PS/TL-000001` (y `-W-` en el bot) para no repetir números del sistema. ¿Se unifica? ¿Consecutivo por dispositivo es aceptable en v1?
+- [ ] Bot: ¿un solo asesor para todas las cotizaciones (`EJECUTIVO_*`) o uno distinto por empresa / por número de WhatsApp?
 - [ ] Campos obligatorios del cliente además de nombre, identificación y dirección.
-- [ ] ¿El nombre del vendedor/asesor debe aparecer en el PDF?
-- [ ] ¿Pedir teléfono y correo del cliente para abrir WhatsApp/correo directo a su contacto?
-- [ ] Dónde se va a publicar (dominio / hosting).
-- [ ] Bot: datos de **Duocell** y **Positronics** (RUC, dirección, teléfono, correo, logo, color) y sus prefijos de numeración (hoy `DC` y `PS`, supuestos). Razón social tomada del sistema: Duocell S.A. y Positronics S.A.
-- [ ] Bot: ¿cada empresa tiene su propia lista de productos? Hoy las 4 listas son el mismo catálogo. ¿Los precios del sistema son sin IVA? (se asume que sí).
-- [ ] Bot: formato de la cotización (el usuario lo va a enviar).
-- [ ] App de producción automatix.com.ec (**plan en espera**): el código PHP, la base de datos y el hosting los mantiene **otra persona** (no el usuario; confirmado el 2026-12-09). La API del bot ([plan-api-automatix.md](plan-api-automatix.md)) depende de que esa persona la haga o dé acceso. Falta saber si hay copia de prueba (staging).
+- [ ] ¿Pedir el teléfono del cliente para abrir WhatsApp directo a su contacto?
+- [ ] Dónde se va a publicar la app (dominio / hosting) y dónde se aloja el bot.
+- [ ] App de producción automatix.com.ec (**plan en espera**): el código PHP, la base de datos y el hosting los mantiene **otra persona** (no el usuario; confirmado el 2026-12-09). La API del bot (`plan-api-automatix.md`) depende de que esa persona la haga o dé acceso. Falta saber si hay copia de prueba (staging).
 - [ ] Bot de WhatsApp: ¿se paga un plan de Chatwoot Cloud (para tener bandeja de asesores) o se queda con Meta directo? Con Meta directo, ¿quién atiende cuando el cliente escribe `ASESOR`?
 
 ## Bot de WhatsApp: por qué no se pudo probar con Chatwoot Cloud (2026-12-08)
-
-El código del bot (`servidor/`) está en la rama `docs/plan-chatwoot` (commit "bot whatsapp directo"), todavía sin unir a `main`.
 
 - **Qué se hizo:** se creó el Agent Bot **Cotizador** en Chatwoot Cloud (cuenta 201551, Ajustes → Bots), se expuso el servidor local con un túnel de Cloudflare y se asignó el bot a la bandeja **Raume WhatsApp** (+593 98 573 6875).
 - **Qué funcionó:** los mensajes de WhatsApp sí llegaban: Meta → Chatwoot → webhook del bot → el bot los procesaba.
@@ -76,7 +89,7 @@ El código del bot (`servidor/`) está en la rama `docs/plan-chatwoot` (commit "
 - Prueba completa aprobada: Meta → Chatwoot en Docker (`GrupoCave\chatwoot-local`, fuera del repo) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en `plan-chatwoot-selfhost.md`.
 - **Decisión del usuario:** el bot **no** edita cantidades. Si el cliente se equivoca, escribe *CANCELAR* y empieza una cotización *NUEVA*.
 - **Error esperable (aceptado, no corregir):** si el cliente escribe "cambia el roll-up a 3", el bot **suma** 3 a lo que ya había. En la prueba, 3,5 + 3 dio 6,5 roll-ups y el total salió mal. El cliente lo ve en el resumen antes del *SÍ* y ahí puede cancelar. También se aceptan decimales en cualquier producto (ej. 3,5 roll-ups).
-- **Corregido el 2026-12-09** (rama `docs/plan-chatwoot`, con pruebas en `servidor.test.ts`, todavía sin commit):
+- **Corregido el 2026-12-09** (con pruebas en `servidor.test.ts`):
   - Cantidad cuando el nombre del producto tiene números: "5 tira led de 5 metros" → 5. Regla: el número escrito antes del producto es la cantidad.
   - *NUEVA* seguida de productos empieza otra cotización con esos productos.
   - *PRODUCTO* en singular (y "ver productos", "lista de productos") muestra la lista.
@@ -84,48 +97,45 @@ El código del bot (`servidor/`) está en la rama `docs/plan-chatwoot` (commit "
 ## App de cotizaciones en producción (automatix.com.ec/cotizaciones), revisada el 2026-12-09
 
 Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. Se revisó con la sesión del usuario, solo leyendo:
-- **4 empresas** (Duocell, Duoprint, Positronics, Tech Led), no 2 como el bot.
+- **4 empresas** (Duocell, Duoprint, Positronics, Tech Led).
 - **API de productos:** `api/buscar.php?tipo=productos&q=` devuelve JSON `id, codigo, nombre, descripcion, precio`. Solo funciona con la sesión del navegador (401 sin ella), devuelve máximo 15 resultados y no dice empresa, unidad ni IVA. No hay búsqueda de clientes (`tipo=clientes` devuelve una lista vacía).
 - **Cotización nueva:** formulario POST multipart a `cotizacion_nueva.php`. El cliente se escribe a mano (nombre, ruc, dirección, teléfono, email). Cada ítem lleva descripción, detalle, cantidad, precio, descuento % y precio especial. También forma de pago, fechas de emisión y validez, IVA, observaciones, términos, fotos y documentos.
-- **Conclusión:** no hay una API que el bot pueda usar sin la contraseña de una persona. Para conectarlos hace falta una API con clave en el sistema PHP. Pendiente: saber quién tiene el código y el servidor. Plan en [plan-api-automatix.md](plan-api-automatix.md).
+- **Conclusión:** no hay una API que el bot pueda usar sin la contraseña de una persona. Para conectarlos hace falta una API con clave en el sistema PHP. Plan en `plan-api-automatix.md`.
 - **Descartado:** que el bot entre con el usuario y contraseña de una persona y llene el formulario web. Se rompe con cualquier cambio en la página y obliga a guardar una contraseña real.
-- **Diferencias con el bot actual:**
-  - El sistema tiene descuento % y precio especial **por producto**. El bot solo maneja el precio de lista, sin descuentos.
-  - La numeración la lleva el sistema.
-  - El sistema guarda además forma de pago, fechas, observaciones y términos.
+- **Diferencias con este proyecto:**
+  - El sistema tiene descuento % y precio especial **por producto**. Aquí el precio especial es sobre el total (app) y el bot no da descuentos.
+  - La numeración la lleva el sistema (`DUO-0088`…); aquí es propia (`DP-000001`, `DP-W-000001`).
 - **Problemas de seguridad vistos de paso** (avisar a quien mantiene el sistema):
   - La búsqueda de productos mete `p.nombre` en la página con `innerHTML` sin escaparlo (posible XSS).
   - `q=%%` se pasa al `LIKE` sin escapar.
   - No se vio un token CSRF en el formulario de cotización.
 - **Credenciales:** el usuario escribió su contraseña de producción en el chat del 2026-12-09. Se le recomendó cambiarla. **Nunca** guardar credenciales en este repo ni en la memoria.
-- **Lista de productos extraída el 2026-12-10** en `datos/productos-automatix-2026-12-10.csv`. La página `cotizacion_nueva.php` no trae los productos en su código: se sacaron con el buscador del propio formulario, usando la sesión del usuario y combinaciones de 2 a 4 letras. Resultado: **92 productos**, todos con código `GD-xxx`. El buscador no dice a qué empresa pertenece cada producto (parece un solo catálogo para las 4 empresas). Faltan los IDs 17, 38, 62–64, 82, 92, 97 y 99–102 (probablemente borrados o inactivos). Las descripciones muy largas de mantenimiento quedaron resumidas en el CSV.
+- **Lista de productos extraída el 2026-12-10**: **92 productos**, todos con código `GD-xxx`, sacados con el buscador del propio formulario. El buscador no dice a qué empresa pertenece cada producto (parece un solo catálogo para las 4 empresas). Faltan los IDs 17, 38, 62–64, 82, 92, 97 y 99–102 (probablemente borrados o inactivos). Las descripciones muy largas de mantenimiento quedaron resumidas.
 - **Al revisar el sistema:** no probar rutas adivinadas (el sistema de permisos lo bloquea como acceso no autorizado). Solo usar lo que la app muestra o lo que diga quien la mantiene.
 
-## Bot: listas de productos por empresa (2026-12-10)
+## Listas de productos por empresa (2026-12-10)
 
-Cambios en la rama `docs/plan-chatwoot` (carpeta `cotizador-bot-whatsapp`), todavía sin commit.
-
-- **Decisión del usuario:** el plan de la API de automatix ([plan-api-automatix.md](plan-api-automatix.md)) queda **en espera**. El bot toma los productos del catálogo sacado del sistema.
-- **Decisión del usuario:** el bot cotiza para las **4 empresas** del grupo. Al empezar, **la persona que cotiza elige la empresa**: 1 Duocell, 2 DuoPrint, 3 Positronics, 4 TechLed (número o nombre). *NUEVA* vuelve a preguntar.
-- Si se escriben productos antes de elegir la empresa, el bot los guarda y los agrega apenas se elige.
-- Las listas están en `src/config/precios/listas/lista_producto_<empresa>.csv` (el bot las lee con `servidor/catalogo.ts`). Las 4 son copias del mismo catálogo de 92 productos `GD-xxx`; cuando una empresa tenga su lista propia, se reemplaza solo su archivo. Se editan con Excel; columnas `codigo`, `nombre`, `precio` (sin IVA) y opcionales `unidad` y `grava_iva`. Al cambiarlas hay que reiniciar el bot. Si una lista está mal, el bot no arranca y dice el archivo y la fila.
-- El archivo de origen del usuario es `datos/lista_productos.csv` (antes `datos/productos-automatix-2026-12-10.csv`).
-- **La app web también se actualizó** (pedido del usuario): muestra las 4 empresas y usa las mismas listas CSV que el bot. La app las incluye al compilar, así que al cambiar precios hay que volver a publicar la app y reiniciar el bot.
-- Razón social de las 4 tomada del sistema: Duocell S.A., Duoprint-G S.A., Positronics S.A. y Tech Led S.A.
-- Para ver la rama en el navegador: configuración `cotizador-rama-bot` de `.claude/launch.json` (puerto 5174).
+- **Decisión del usuario:** el plan de la API de automatix queda **en espera**. La app y el bot toman los productos del catálogo sacado del sistema.
+- En el bot, al empezar, **la persona que cotiza elige la empresa**: 1 Duocell, 2 DuoPrint, 3 Positronics, 4 TechLed (número o nombre). *NUEVA* vuelve a preguntar. Si se escriben productos antes de elegir la empresa, el bot los guarda y los agrega apenas se elige.
+- Las listas están en `src/config/precios/listas/lista_producto_<empresa>.csv`. Las 4 son copias del mismo catálogo; cuando una empresa tenga su lista propia, se reemplaza solo su archivo. Se editan con Excel; columnas `codigo`, `nombre`, `precio` (sin IVA) y opcionales `unidad` y `grava_iva`. Si una lista está mal, el bot no arranca y dice el archivo y la fila.
+- El archivo de origen del usuario es `datos/lista_productos.csv`.
+- La app incluye las listas al compilar: **al cambiar precios hay que volver a publicar la app y reiniciar el bot**.
 - La lista *PRODUCTOS* se manda en varios mensajes (WhatsApp corta en 4096 caracteres).
 - Si varios productos empatan, gana el que tiene los números escritos: "pantalla lg 55 uh7n" elige la de 55", no la de 65".
 
 ## Limitaciones conocidas de la v1
 
-- Al no haber backend, la **numeración y el historial son por dispositivo**: dos vendedores pueden generar el mismo número. Aceptable en v1; resolver en v2 con un servidor.
-- Si el usuario borra los datos del navegador, pierde su historial.
-- Cambiar precios requiere una nueva publicación de la app.
+- La app no tiene backend: la **numeración y el historial son por dispositivo**: dos vendedores pueden generar el mismo número. Aceptable en v1; resolver en v2 con un servidor.
+- Si el usuario borra los datos del navegador, pierde su historial y los datos del asesor guardados.
+- Cambiar precios o datos de una empresa requiere una nueva publicación de la app (y reiniciar el bot).
 
 ## Notas para agentes
 
-- La plantilla de Vite ya se limpió (Fase 0). Por ahora `App.tsx` maneja el flujo con estado simple (sin router); al elegir empresa muestra `PantallaCotizacion` (3 cards). Al generar, `PantallaCotizacion` muestra `VistaCotizacionGenerada` (previsualización + botones). La hoja de la cotización es un solo componente, `HojaCotizacion`, usado en la previsualización y en la vista final; el PDF replica ese diseño en `features/pdf/generarPdf.ts`.
+- `App.tsx` maneja el flujo con estado simple (sin router); al elegir empresa muestra `PantallaCotizacion` (4 cards). Al generar, `PantallaCotizacion` muestra `VistaCotizacionGenerada` (previsualización + botones).
+- **La hoja de la cotización** es un solo componente, `HojaCotizacion` (recibe una `CotizacionLista`; `numero` vacío mientras se edita), usado en la previsualización y en la vista final. El PDF replica ese diseño en `features/pdf/generarPdf.ts`. Los textos que comparten (líneas de empresa, cliente, asesor, fechas, pie) salen de `src/domain/hoja.ts`: **si cambias uno, cambia el otro**.
+- `LogoEmpresa` recibe `tamano` = alto en px (los logos son horizontales) y `anchoMaximo`.
+- Para revisar el PDF del bot sin WhatsApp: `pnpm bot:probar` (simulador en consola; guarda los PDFs en `servidor/datos/pdfs`).
 - En `pnpm dev`, la primera vez que se genera un PDF Vite puede recargar la página para optimizar `jspdf` (solo en desarrollo).
-- Hay un servidor de desarrollo que el usuario suele tener abierto en `http://localhost:5173`; `.claude/launch.json` se conecta a él.
+- Servidores de desarrollo: `main` en `http://localhost:5173` (`cotizador-dev`); la rama del bot en `http://localhost:5174` (`cotizador-rama-bot` en `.claude/launch.json`).
 - No usar datos reales de clientes en pruebas, fixtures ni commits.
 - Al terminar una tarea: marcarla en [PLAN.md](PLAN.md) y anotar aquí cualquier decisión nueva.
