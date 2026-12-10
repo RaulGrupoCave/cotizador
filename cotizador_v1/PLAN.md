@@ -40,6 +40,7 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 
 - [x] `src/config/empresas.ts` con el catálogo de empresas (DuoPrint y TechLed): id, nombre comercial, descripción corta, razón social, RUC, dirección, teléfono, correo, logo, color principal, prefijo de numeración, notas/condiciones por defecto, días de validez.
 - [x] `src/config/precios/<empresa>.ts`: lista de productos/servicios por empresa (código, nombre, unidad, precio en centavos, si grava IVA). Hoy con 5 productos de ejemplo por empresa.
+- [x] (2026-12-10) 4 empresas (Duocell, DuoPrint, Positronics, TechLed) y listas reales en CSV (`src/config/precios/listas/`), las mismas para la app web y el bot. Hoy las 4 listas son el mismo catálogo de 92 productos sacado del sistema del grupo. *(En la rama `docs/plan-chatwoot`.)*
 - [ ] Cargar datos reales de las empresas y sus logos (hoy hay placeholders marcados `POR CONFIRMAR`) — ver pendientes en MEMORY.md.
 - [x] Pantalla **"Escoger empresa"**: dos tarjetas con borde redondeado (según boceto), espacio para logo, nombre y descripción corta. Se marca la "Última usada".
 

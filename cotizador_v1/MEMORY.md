@@ -22,7 +22,9 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-07 | Empresas y listas de precios viven en archivos de configuración (`src/config/`), no en componentes. |
 | 2026-12-07 | Montos se manejan en **centavos (enteros)**; el IVA es configurable. |
 | 2026-12-07 | Una sola plantilla de PDF parametrizada por empresa. |
-| 2026-12-07 | Las empresas emisoras son **dos: DuoPrint (`duoprint`, prefijo `DP`) y TechLed (`techled`, prefijo `TL`)**. |
+| 2026-12-07 | ~~Las empresas emisoras son dos: DuoPrint y TechLed.~~ Reemplazado el 2026-12-10: son **cuatro** (ver abajo). |
+| 2026-12-10 | Las empresas emisoras son **cuatro**, en este orden: **Duocell (`duocell`, `DC`), DuoPrint (`duoprint`, `DP`), Positronics (`positronics`, `PS`) y TechLed (`techled`, `TL`)**, en la app web y en el bot. Prefijos `DC` y `PS` supuestos. |
+| 2026-12-10 | **Listas de productos en CSV**, una por empresa: `src/config/precios/listas/lista_producto_<id>.csv`. **La app web y el bot leen los mismos archivos** (lector común `src/config/precios/leerLista.ts`). Se acabaron las listas de ejemplo en `.ts`. |
 | 2026-12-07 | Pantalla de selección: tarjetas con borde negro redondeado (boceto del usuario). **El logo va a la izquierda del nombre** (pedido del usuario), con la descripción corta debajo del nombre. En celular las tarjetas van una debajo de otra; desde 640px, lado a lado. Sin logo, se muestra un recuadro punteado con las iniciales. |
 | 2026-12-07 | La última empresa usada se guarda en `localStorage` (`cotizador.ultimaEmpresa`) y se marca en la tarjeta; no se salta la selección. |
 | 2026-12-07 | Pantalla de cotización = **3 cards**: (1) cliente: nombre, RUC/cédula, dirección; (2) productos con su precio; (3) previsualización + botón "Generar cotización". La previsualización usa los datos de la empresa escogida. |
@@ -106,9 +108,11 @@ Cambios en la rama `docs/plan-chatwoot` (carpeta `cotizador-bot-whatsapp`), toda
 - **Decisión del usuario:** el plan de la API de automatix ([plan-api-automatix.md](plan-api-automatix.md)) queda **en espera**. El bot toma los productos del catálogo sacado del sistema.
 - **Decisión del usuario:** el bot cotiza para las **4 empresas** del grupo. Al empezar, **la persona que cotiza elige la empresa**: 1 Duocell, 2 DuoPrint, 3 Positronics, 4 TechLed (número o nombre). *NUEVA* vuelve a preguntar.
 - Si se escriben productos antes de elegir la empresa, el bot los guarda y los agrega apenas se elige.
-- Las listas están en `servidor/listas_productos/lista_producto_<empresa>.csv` (lee `servidor/catalogo.ts`). Las 4 son copias del mismo catálogo de 92 productos `GD-xxx`; cuando una empresa tenga su lista propia, se reemplaza solo su archivo. Se editan con Excel; columnas `codigo`, `nombre`, `precio` (sin IVA) y opcionales `unidad` y `grava_iva`. Al cambiarlas hay que reiniciar el bot. Si una lista está mal, el bot no arranca y dice el archivo y la fila.
+- Las listas están en `src/config/precios/listas/lista_producto_<empresa>.csv` (el bot las lee con `servidor/catalogo.ts`). Las 4 son copias del mismo catálogo de 92 productos `GD-xxx`; cuando una empresa tenga su lista propia, se reemplaza solo su archivo. Se editan con Excel; columnas `codigo`, `nombre`, `precio` (sin IVA) y opcionales `unidad` y `grava_iva`. Al cambiarlas hay que reiniciar el bot. Si una lista está mal, el bot no arranca y dice el archivo y la fila.
 - El archivo de origen del usuario es `datos/lista_productos.csv` (antes `datos/productos-automatix-2026-12-10.csv`).
-- **La app web no cambia:** sigue con DuoPrint y TechLed y sus productos de ejemplo de `src/config/precios/`. Duocell y Positronics están en `src/config/empresas.ts`, pero solo en `EMPRESAS_BOT`.
+- **La app web también se actualizó** (pedido del usuario): muestra las 4 empresas y usa las mismas listas CSV que el bot. La app las incluye al compilar, así que al cambiar precios hay que volver a publicar la app y reiniciar el bot.
+- Razón social de las 4 tomada del sistema: Duocell S.A., Duoprint-G S.A., Positronics S.A. y Tech Led S.A.
+- Para ver la rama en el navegador: configuración `cotizador-rama-bot` de `.claude/launch.json` (puerto 5174).
 - La lista *PRODUCTOS* se manda en varios mensajes (WhatsApp corta en 4096 caracteres).
 - Si varios productos empatan, gana el que tiene los números escritos: "pantalla lg 55 uh7n" elige la de 55", no la de 65".
 

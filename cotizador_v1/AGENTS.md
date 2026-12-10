@@ -47,7 +47,7 @@ src/
   App.tsx                # rutas / flujo de pasos
   config/
     empresas.ts          # catálogo de empresas emisoras (datos, logo, colores)
-    precios/             # lista de precios por empresa (un archivo por empresa)
+    precios/             # listas/lista_producto_<empresa>.csv (una por empresa, la usan la app y el bot) + leerLista.ts
   domain/
     tipos.ts             # tipos: Empresa, Cliente, ItemCotizacion, Cotizacion
     calculos.ts          # subtotal, descuentos, IVA, total (funciones puras)
@@ -89,7 +89,7 @@ public/
 - Colores y medidas siempre con las variables de `base/variables.css`; el color de la empresa llega como `--color-empresa`.
 
 ### Empresas y precios
-- **Nunca** escribir datos de una empresa (nombre, RUC, logo, precios) directamente en componentes. Todo sale de `src/config/empresas.ts` y `src/config/precios/`.
+- **Nunca** escribir datos de una empresa (nombre, RUC, logo, precios) directamente en componentes. Todo sale de `src/config/empresas.ts` y de las listas CSV de `src/config/precios/listas/`.
 - Agregar una empresa nueva debe ser: agregar su entrada en la configuración + su lista de precios + su logo. Sin tocar la lógica.
 - La empresa seleccionada determina: encabezado y logo del PDF, lista de precios disponible, colores del PDF, condiciones/notas al pie y numeración de la cotización.
 
