@@ -1,6 +1,6 @@
-import type { Cliente } from './tipos'
+import type { Cliente, Ejecutivo } from './tipos'
 
-const CONSUMIDOR_FINAL = '9999999999999'
+export const CONSUMIDOR_FINAL = '9999999999999'
 
 function digitos(texto: string): number[] {
   return texto.split('').map(Number)
@@ -57,7 +57,12 @@ export function validarIdentificacion(texto: string): string | null {
   return 'Debe tener 10 dígitos (cédula) o 13 (RUC)'
 }
 
-export type ErroresCliente = Partial<Record<'nombre' | 'direccion' | 'identificacion', string>>
+/** Formato básico de correo: algo@dominio.ext, sin espacios. */
+export function esCorreoValido(correo: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo.trim())
+}
+
+export type ErroresCliente = Partial<Record<'nombre' | 'direccion' | 'identificacion' | 'correo', string>>
 
 export function validarCliente(cliente: Cliente): ErroresCliente {
   const errores: ErroresCliente = {}
@@ -65,5 +70,19 @@ export function validarCliente(cliente: Cliente): ErroresCliente {
   if (!cliente.direccion.trim()) errores.direccion = 'Ingresa la dirección'
   const errorId = validarIdentificacion(cliente.identificacion)
   if (errorId) errores.identificacion = errorId
+  // El correo del cliente es opcional, pero si se escribe debe ser válido.
+  if (cliente.correo?.trim() && !esCorreoValido(cliente.correo)) errores.correo = 'Correo no válido'
+  return errores
+}
+
+export type ErroresDatosCotizacion = Partial<Record<'nombre' | 'correo' | 'formaPago', string>>
+
+/** Asesor (nombre y correo obligatorios; teléfono opcional) y forma de pago. */
+export function validarDatosCotizacion(ejecutivo: Ejecutivo, formaPago: string): ErroresDatosCotizacion {
+  const errores: ErroresDatosCotizacion = {}
+  if (!ejecutivo.nombre.trim()) errores.nombre = 'Ingresa tu nombre'
+  if (!ejecutivo.correo.trim()) errores.correo = 'Ingresa tu correo'
+  else if (!esCorreoValido(ejecutivo.correo)) errores.correo = 'Correo no válido'
+  if (!formaPago.trim()) errores.formaPago = 'Ingresa la forma de pago'
   return errores
 }

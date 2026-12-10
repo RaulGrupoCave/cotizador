@@ -25,6 +25,9 @@ const cotizacion: CotizacionLista = {
   lineas,
   totales,
   ivaPorcentaje: 15,
+  ejecutivo: { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' },
+  formaPago: 'Contado',
+  validaHasta: new Date(2027, 0, 6),
 }
 
 describe('numeración', () => {
@@ -46,5 +49,23 @@ describe('generarPdfCotizacion', () => {
     expect(blob.type).toBe('application/pdf')
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     expect(bytes.length).toBeGreaterThan(2000)
+  })
+})
+
+describe('textos de la hoja (previsualización y PDF)', () => {
+  it('encabezado con el correo del asesor y pie con fecha y hora de Ecuador', async () => {
+    const { lineasEmpresa, lineasAsesor, textoGenerada, datosCotizacion } = await import('../../domain/hoja')
+    expect(lineasEmpresa(empresa, cotizacion.ejecutivo)).toEqual([
+      'RUC: 0992670835001',
+      empresa.direccion,
+      'Tel: 04 6018410',
+      'asesor@prueba.ec',
+    ])
+    // Sin teléfono del asesor se usa el de la empresa.
+    expect(lineasAsesor(empresa, cotizacion.ejecutivo)).toEqual(['asesor@prueba.ec', '04 6018410', empresa.direccion])
+    expect(textoGenerada({ numero: 'DP-000007', fecha: new Date('2026-12-10T16:45:00Z') })).toBe(
+      'Cotización N° DP-000007 - Generada el 10/12/2026 a las 11:45',
+    )
+    expect(datosCotizacion(cotizacion)).toContainEqual(['Ejecutivo', 'Asesor Prueba'])
   })
 })

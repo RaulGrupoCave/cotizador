@@ -52,6 +52,17 @@ export function CardCliente({ cliente, errores, mostrarTodos, onCambio }: Props)
         error={errorDe('direccion')}
         autoComplete="off"
       />
+      <Campo
+        etiqueta="Correo (opcional)"
+        valor={cliente.correo ?? ''}
+        onCambio={(correo) => onCambio({ ...cliente, correo })}
+        onBlur={tocar('correo')}
+        error={errorDe('correo')}
+        type="email"
+        inputMode="email"
+        autoComplete="off"
+        autoCapitalize="none"
+      />
     </section>
   )
 }

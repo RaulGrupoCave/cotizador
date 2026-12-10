@@ -122,8 +122,9 @@ describe('conversación paso a paso', () => {
   })
 
   it('completa una cotización y pide confirmación antes de generar', () => {
-    const r = conversar('1', '2 servicio de instalación', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Av. Siempre Viva 123, Quito')
+    const r = conversar('1', '2 servicio de instalación', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Av. Siempre Viva 123, Quito', 'compras@prueba.ec')
     expect(r.borrador?.paso).toBe('confirmar')
+    expect(textoDe(r)).toContain('Correo: compras@prueba.ec')
     expect(textoDe(r)).toContain('Resumen de la cotización — Duocell')
     expect(textoDe(r)).toContain('$575,00') // 2 × $250,00 + IVA 15 %
     const final = responder(r.borrador, 'Sí')
@@ -138,6 +139,18 @@ describe('conversación paso a paso', () => {
     expect(r.borrador?.empresaId).toBe('techled')
     expect(r.borrador?.items).toEqual([{ codigo: 'GD-003', cantidad: 2 }])
     expect(textoDe(r)).toContain('Cotización de *TechLed*')
+  })
+
+  it('pide el correo del cliente: acepta NO y rechaza uno mal escrito', () => {
+    const base = conversar('1', '1 visita técnica', 'listo', 'Juan Prueba', 'consumidor final', 'Quito')
+    expect(base.borrador?.paso).toBe('correo')
+    const malo = responder(base.borrador, 'juan@')
+    expect(malo.borrador?.paso).toBe('correo')
+    expect(textoDe(malo)).toContain('no parece válido')
+    const sinCorreo = responder(base.borrador, 'No tiene')
+    expect(sinCorreo.borrador?.paso).toBe('confirmar')
+    expect(sinCorreo.borrador?.cliente.correo).toBeUndefined()
+    expect(textoDe(sinCorreo)).toContain('Correo: sin correo')
   })
 
   it('rechaza una cédula inválida y acepta consumidor final', () => {
@@ -228,8 +241,9 @@ describe('procesarEvento (Chatwoot simulado)', () => {
   it('de punta a punta: genera y envía el PDF en un solo mensaje', async () => {
     const almacen = abrirAlmacen(':memory:')
     const mensajero = crearMensajero()
-    const deps = { almacen, mensajero, carpetaPublica: 'public' }
-    const mensajes = ['2', '2 servicio de instalación', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Quito', 'si']
+    const ejecutivo = { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' }
+    const deps = { almacen, mensajero, carpetaPublica: 'public', ejecutivo }
+    const mensajes = ['2', '2 servicio de instalación', 'listo', 'Comercial de Prueba S.A.', RUC_PRUEBA, 'Quito', 'no', 'si']
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m), deps)
 
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(1)
@@ -260,7 +274,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     const mensajero = crearMensajero()
     mensajero.enviarPdf.mockRejectedValue(new Error('caído'))
     const deps = { almacen, mensajero, carpetaPublica: 'public' }
-    const mensajes = ['1', '1 visita técnica', 'listo', 'Cliente Prueba', 'consumidor final', 'Quito', 'si']
+    const mensajes = ['1', '1 visita técnica', 'listo', 'Cliente Prueba', 'consumidor final', 'Quito', 'no', 'si']
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m), deps)
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(2) // un reintento
     expect(mensajero.pasarAHumano).toHaveBeenCalledTimes(1)
@@ -311,7 +325,7 @@ describe('WhatsApp directo (Meta)', () => {
       pasarAHumano: vi.fn<Mensajero['pasarAHumano']>(async () => {}),
     }
     const deps = { almacen, mensajero, carpetaPublica: 'public' }
-    const textos = ['Dame una cotización de 2 servicios de instalación', '3', 'listo', 'Comercial de Prueba S.A.', 'consumidor final', 'Quito', 'sí']
+    const textos = ['Dame una cotización de 2 servicios de instalación', '3', 'listo', 'Comercial de Prueba S.A.', 'consumidor final', 'Quito', 'no', 'sí']
     for (const [i, body] of textos.entries()) {
       for (const m of mensajesEntrantes(webhook([{ id: `wamid.${i}`, from: WA_PRUEBA, type: 'text', text: { body } }]), NUMERO_ID)) {
         await procesarMensaje(m, deps)

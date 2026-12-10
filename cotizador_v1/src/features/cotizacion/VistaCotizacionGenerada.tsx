@@ -89,15 +89,7 @@ export function VistaCotizacionGenerada({ cotizacion, onEditar, onNueva }: Props
         </div>
       </div>
 
-      <HojaCotizacion
-        empresa={cotizacion.empresa}
-        cliente={cotizacion.cliente}
-        lineas={cotizacion.lineas}
-        totales={cotizacion.totales}
-        ivaPorcentaje={cotizacion.ivaPorcentaje}
-        fecha={cotizacion.fecha}
-        numero={cotizacion.numero}
-      />
+      <HojaCotizacion cotizacion={cotizacion} />
 
       {errorPdf && (
         <p className="mensaje mensaje--error" role="alert">

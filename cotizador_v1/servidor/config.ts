@@ -1,4 +1,5 @@
 import { resolve } from 'node:path'
+import type { Ejecutivo } from '../src/domain/tipos'
 
 // Configuración del servidor desde variables de entorno (servidor/.env en local).
 // Nunca escribir claves en el código: ver servidor/.env.example.
@@ -42,6 +43,8 @@ export interface Config {
   carpetaDatos: string
   /** Carpeta `public/` de la app, para leer los logos de las empresas. */
   carpetaPublica: string
+  /** Asesor que firma las cotizaciones del bot (encabezado y pie del PDF). */
+  ejecutivo: Ejecutivo
 }
 
 function opcional(nombre: string): string | undefined {
@@ -86,6 +89,15 @@ function leerWhatsapp(): ConfigWhatsapp | undefined {
   }
 }
 
+/** Datos del asesor desde EJECUTIVO_NOMBRE / EJECUTIVO_CORREO / EJECUTIVO_TELEFONO (opcionales). */
+export function leerEjecutivo(): Ejecutivo {
+  return {
+    nombre: opcional('EJECUTIVO_NOMBRE') ?? '',
+    correo: opcional('EJECUTIVO_CORREO') ?? '',
+    telefono: opcional('EJECUTIVO_TELEFONO') ?? '',
+  }
+}
+
 export function leerConfig(): Config {
   const chatwoot = leerChatwoot()
   const whatsapp = leerWhatsapp()
@@ -98,5 +110,6 @@ export function leerConfig(): Config {
     puerto: Number(process.env.PUERTO) || 3001,
     carpetaDatos: process.env.CARPETA_DATOS || resolve(import.meta.dirname, 'datos'),
     carpetaPublica: resolve(import.meta.dirname, '..', 'public'),
+    ejecutivo: leerEjecutivo(),
   }
 }

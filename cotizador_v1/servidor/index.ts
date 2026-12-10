@@ -93,7 +93,7 @@ async function atenderWhatsapp(req: IncomingMessage, res: ServerResponse, url: U
   for (const mensaje of mensajesEntrantes(evento, whatsapp.config.numeroId)) {
     console.log(`[bot] WhatsApp: mensaje recibido de ${etiquetaConversacion(mensaje.conversacionId)}`)
     whatsapp.encolar(mensaje.conversacionId, () =>
-      procesarMensaje(mensaje, { almacen, mensajero: whatsapp.mensajero, carpetaPublica: config.carpetaPublica, registrarError }),
+      procesarMensaje(mensaje, { almacen, mensajero: whatsapp.mensajero, carpetaPublica: config.carpetaPublica, ejecutivo: config.ejecutivo, registrarError }),
     )
   }
 }
@@ -120,7 +120,7 @@ async function atenderChatwoot(req: IncomingMessage, res: ServerResponse, ruta: 
   const conversacionId = evento.conversation?.id
   if (typeof conversacionId === 'number') {
     chatwoot.encolar(conversacionId, () =>
-      procesarEvento(evento, { almacen, mensajero: chatwoot.mensajero, carpetaPublica: config.carpetaPublica, registrarError }),
+      procesarEvento(evento, { almacen, mensajero: chatwoot.mensajero, carpetaPublica: config.carpetaPublica, ejecutivo: config.ejecutivo, registrarError }),
     )
   }
 }

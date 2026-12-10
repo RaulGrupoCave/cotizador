@@ -60,6 +60,14 @@
   outline-offset: 3px;
 }
 
+/* Con logo (que ya trae el nombre): logo arriba y descripción debajo. */
+.tarjeta-empresa--con-logo {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 12px;
+}
+
 .tarjeta-empresa__textos {
   display: flex;
   flex-direction: column;

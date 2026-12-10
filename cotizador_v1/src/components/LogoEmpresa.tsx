@@ -2,15 +2,22 @@ import type { Empresa } from '../domain/tipos'
 
 interface Props {
   empresa: Empresa
+  /** Alto en px. Los logos son horizontales: el ancho se ajusta solo (con `anchoMaximo` como tope). */
   tamano?: number
+  anchoMaximo?: number
 }
 
 /** Muestra el logo de la empresa o, si aún no hay archivo, un espacio reservado con sus iniciales. */
-export function LogoEmpresa({ empresa, tamano = 88 }: Props) {
-  const estilo = { width: tamano, height: tamano }
-
+export function LogoEmpresa({ empresa, tamano = 88, anchoMaximo }: Props) {
   if (empresa.logo) {
-    return <img className="logo-empresa" src={empresa.logo} alt={`Logo de ${empresa.nombreComercial}`} style={estilo} />
+    return (
+      <img
+        className="logo-empresa"
+        src={empresa.logo}
+        alt={`Logo de ${empresa.nombreComercial}`}
+        style={{ height: tamano, maxWidth: anchoMaximo }}
+      />
+    )
   }
 
   const iniciales = empresa.nombreComercial
@@ -20,7 +27,7 @@ export function LogoEmpresa({ empresa, tamano = 88 }: Props) {
   return (
     <div
       className="logo-empresa logo-empresa--vacio"
-      style={{ ...estilo, borderColor: empresa.color, color: empresa.color }}
+      style={{ width: tamano, height: tamano, borderColor: empresa.color, color: empresa.color }}
       role="img"
       aria-label={`Espacio para el logo de ${empresa.nombreComercial}`}
     >

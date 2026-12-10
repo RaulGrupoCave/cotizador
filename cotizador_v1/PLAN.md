@@ -41,7 +41,8 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 
 - [x] `src/config/empresas.ts` con el catálogo de empresas (DuoPrint y TechLed): id, nombre comercial, descripción corta, razón social, RUC, dirección, teléfono, correo, logo, color principal, prefijo de numeración, notas/condiciones por defecto, días de validez.
 - [x] `src/config/precios/<empresa>.ts`: lista de productos/servicios por empresa (código, nombre, unidad, precio en centavos, si grava IVA). Hoy con 5 productos de ejemplo por empresa.
-- [ ] Cargar datos reales de las empresas y sus logos (hoy hay placeholders marcados `POR CONFIRMAR`) — ver pendientes en MEMORY.md.
+- [x] (2026-12-10) Logos sin fondo de las 4 empresas (`public/logos/<id>.png`), RUC, dirección, teléfono, web y color tomados de las cotizaciones del sistema del grupo.
+- [ ] Datos que faltan (descripción corta, correo general, teléfono de Positronics, prefijos `DC`/`PS`) — ver pendientes en MEMORY.md.
 - [x] Pantalla **"Escoger empresa"**: dos tarjetas con borde redondeado (según boceto), espacio para logo, nombre y descripción corta. Se marca la "Última usada".
 
 **Aceptación:** al escoger una empresa, el resto del flujo usa solo sus datos y precios. Agregar una empresa nueva no requiere tocar componentes.
@@ -78,6 +79,8 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - [x] Al generar: se ocultan los cards 1 y 2 y queda **solo la previsualización** con 3 botones: **Enviar por WhatsApp**, **Descargar PDF**, **Enviar por correo**; más "Editar cotización" y "Nueva cotización".
 - [x] **Descargar**; **WhatsApp** y **correo**: en celular abren el menú Compartir del sistema con el PDF adjunto; en computadora descargan el PDF y abren WhatsApp Web / el programa de correo con el mensaje listo.
 - [x] Nombre de archivo según AGENTS.md.
+- [x] (2026-12-10) **Nuevo diseño del PDF**, igual al del sistema del grupo, para la app y el bot: logo + datos de la empresa con el correo del asesor; franja COTIZACIÓN con el número; cliente (nombre, RUC/cédula, dirección, correo) junto a fecha de emisión, válida hasta, forma de pago y ejecutivo; tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; totales con franja TOTAL USD; pie con los datos del asesor y el nombre del cliente; franja gris con número, fecha y hora.
+- [x] App web: card 3 "Asesor y forma de pago" (se recuerda en el dispositivo) y correo opcional del cliente. Bot: pregunta el correo del cliente y toma el asesor de `EJECUTIVO_*` en `servidor/.env`.
 - [ ] Probar WhatsApp y correo en un Android y un iPhone reales.
 
 **Aceptación:** el PDF se ve bien en celular y al imprimir en A4; se puede compartir por WhatsApp desde Android.

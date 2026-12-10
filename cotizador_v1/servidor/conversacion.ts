@@ -4,7 +4,7 @@ import { calcularCotizacion } from '../src/domain/calculos'
 import { formatearDolares } from '../src/domain/dinero'
 import { formatearCantidad } from '../src/domain/formato'
 import type { IdEmpresa, ItemCotizacion } from '../src/domain/tipos'
-import { validarIdentificacion } from '../src/domain/validaciones'
+import { esCorreoValido, validarIdentificacion } from '../src/domain/validaciones'
 import { normalizar } from '../src/features/items/buscar'
 import { obtenerProductos } from './catalogo'
 import { catalogoDe, interpretarPedidos, todosLosProductos } from './interpretar'
@@ -14,7 +14,7 @@ import { catalogoDe, interpretarPedidos, todosLosProductos } from './interpretar
 
 export const CONSUMIDOR_FINAL = '9999999999999'
 
-export type Paso = 'empresa' | 'productos' | 'elegir' | 'nombre' | 'identificacion' | 'direccion' | 'confirmar'
+export type Paso = 'empresa' | 'productos' | 'elegir' | 'nombre' | 'identificacion' | 'direccion' | 'correo' | 'confirmar'
 
 export interface Borrador {
   paso: Paso
@@ -23,7 +23,7 @@ export interface Borrador {
   /** Productos escritos antes de elegir la empresa: se agregan apenas se elige. */
   textoPendiente?: string
   items: { codigo: string; cantidad: number }[]
-  cliente: { nombre?: string; identificacion?: string; direccion?: string }
+  cliente: { nombre?: string; identificacion?: string; direccion?: string; correo?: string }
   /** Pedido ambiguo esperando que el cliente elija una opción numerada. */
   pendiente?: { cantidad: number; opciones: { empresaId: IdEmpresa; codigo: string }[] }
 }
@@ -42,6 +42,7 @@ export interface Resultado {
 const PALABRAS_ASESOR = ['asesor', 'asesora', 'humano', 'persona', 'agente', 'vendedor', 'vendedora']
 const PALABRAS_LISTO = ['listo', 'lista', 'ya', 'nada mas', 'eso es todo', 'eso seria todo', 'es todo', 'no', 'ninguno', 'continuar', 'siguiente', 'fin']
 const PALABRAS_SI = ['si', 'sii', 's', 'ok', 'okay', 'dale', 'confirmo', 'confirmar', 'correcto', 'de acuerdo', 'generar', 'si generar']
+const PALABRAS_SIN_CORREO = ['no', 'no tiene', 'no tengo', 'ninguno', 'ninguna', 'sin correo', 'omitir', 'saltar', 'n a', 'na']
 const PALABRAS_LISTA = [
   'productos', 'producto', 'lista', 'catalogo', 'menu', 'precios', 'precio', 'lista de precios',
   'lista de productos', 'ver productos', 'ver lista', 'ver catalogo',
@@ -165,7 +166,7 @@ function lineasItems(borrador: Borrador): string[] {
 
 function resumen(borrador: Borrador): string {
   const { totales } = calcularCotizacion(itemsDelBorrador(borrador), IVA_PORCENTAJE)
-  const { nombre, identificacion, direccion } = borrador.cliente
+  const { nombre, identificacion, direccion, correo } = borrador.cliente
   return [
     `*Resumen de la cotización — ${nombreEmpresa(borrador.empresaId!)}*`,
     ...lineasItems(borrador),
@@ -177,6 +178,7 @@ function resumen(borrador: Borrador): string {
     `Cliente: ${nombre}`,
     `RUC / Cédula: ${identificacion === CONSUMIDOR_FINAL ? 'Consumidor final' : identificacion}`,
     `Dirección: ${direccion}`,
+    `Correo: ${correo ?? 'sin correo'}`,
     '',
     'Responde *SÍ* para generar el PDF, o *CANCELAR*.',
   ].join('\n')
@@ -190,6 +192,8 @@ function preguntaSiguiente(borrador: Borrador): string {
       return '¿Cuál es el RUC o la cédula? Si no tiene, responde *CONSUMIDOR FINAL*.'
     case 'direccion':
       return '¿Cuál es la dirección?'
+    case 'correo':
+      return '¿Cuál es el correo del cliente? Si no tiene, responde *NO*.'
     case 'confirmar':
       return resumen(borrador)
     default:
@@ -372,6 +376,19 @@ export function responder(anterior: Borrador | null, mensaje: string): Resultado
         return { borrador, acciones: [texto('Escribe la dirección del cliente (ciudad y calle).')] }
       }
       borrador.cliente.direccion = direccion
+      borrador.paso = 'correo'
+      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'correo': {
+      const correo = mensaje.trim()
+      if (PALABRAS_SIN_CORREO.includes(m)) {
+        borrador.cliente.correo = undefined
+      } else if (esCorreoValido(correo)) {
+        borrador.cliente.correo = correo
+      } else {
+        return { borrador, acciones: [texto(`Ese correo no parece válido. ${preguntaSiguiente(borrador)}`)] }
+      }
       borrador.paso = 'confirmar'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
     }

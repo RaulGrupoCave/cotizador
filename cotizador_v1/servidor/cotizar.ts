@@ -1,10 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { extname, join, normalize } from 'node:path'
+import { FORMA_PAGO_POR_DEFECTO } from '../src/config/condiciones'
 import { buscarEmpresa } from '../src/config/empresas'
 import { IVA_PORCENTAJE } from '../src/config/impuestos'
 import { armarCotizacion } from '../src/domain/cotizacion'
 import { formatearDolares } from '../src/domain/dinero'
-import type { CotizacionLista, Empresa } from '../src/domain/tipos'
+import { formatearFecha } from '../src/domain/formato'
+import type { CotizacionLista, Ejecutivo, Empresa } from '../src/domain/tipos'
 import { generarPdfBytes, nombreArchivoPdf, type CargadorLogo } from '../src/features/pdf/generarPdf'
 import type { Almacen } from './almacen'
 import { itemsDelBorrador, type Borrador } from './conversacion'
@@ -48,11 +50,12 @@ export async function generarCotizacion(
   borrador: Borrador,
   almacen: Almacen,
   carpetaPublica: string,
+  ejecutivo: Ejecutivo = { nombre: '', correo: '', telefono: '' },
   fecha = new Date(),
 ): Promise<CotizacionGenerada> {
   const empresa = buscarEmpresa(borrador.empresaId)
   const items = itemsDelBorrador(borrador)
-  const { nombre, identificacion, direccion } = borrador.cliente
+  const { nombre, identificacion, direccion, correo } = borrador.cliente
   if (!empresa || items.length === 0 || !nombre || !identificacion || !direccion) {
     throw new Error('Borrador incompleto')
   }
@@ -61,15 +64,17 @@ export async function generarCotizacion(
     numero,
     fecha,
     empresa,
-    cliente: { nombre, identificacion, direccion },
+    cliente: { nombre, identificacion, direccion, correo },
     items,
     ivaPorcentaje: IVA_PORCENTAJE,
+    ejecutivo,
+    formaPago: FORMA_PAGO_POR_DEFECTO,
     // Decisión Fase 0: el bot nunca aplica precio especial; eso lo hace un vendedor.
   })
   const pdf = await generarPdfBytes(cotizacion, { cargarLogo: cargadorLogoDesdeCarpeta(carpetaPublica) })
   const pie =
     `Aquí está tu cotización ${numero} de ${empresa.nombreComercial}. ` +
     `Total: ${formatearDolares(cotizacion.totales.totalCentavos)} (IVA incluido). ` +
-    `Válida por ${empresa.diasValidez} días.\nEscribe *NUEVA* para otra cotización o *ASESOR* para hablar con una persona.`
+    `Válida hasta el ${formatearFecha(cotizacion.validaHasta)}.\nEscribe *NUEVA* para otra cotización o *ASESOR* para hablar con una persona.`
   return { cotizacion, pdf, nombreArchivo: nombreArchivoPdf(cotizacion), pie }
 }

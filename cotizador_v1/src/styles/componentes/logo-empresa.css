@@ -2,12 +2,14 @@
 
 .logo-empresa {
   display: block;
+  width: auto;
   object-fit: contain;
-  border-radius: 16px;
+  object-position: left center;
   flex-shrink: 0;
 }
 
 .logo-empresa--vacio {
+  border-radius: 16px;
   display: flex;
   flex-direction: column;
   align-items: center;

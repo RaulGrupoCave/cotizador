@@ -1,3 +1,4 @@
+import type { Ejecutivo } from '../src/domain/tipos'
 import type { Almacen } from './almacen'
 import { responder } from './conversacion'
 import { generarCotizacion } from './cotizar'
@@ -20,6 +21,8 @@ export interface Dependencias {
   almacen: Almacen
   mensajero: Mensajero
   carpetaPublica: string
+  /** Asesor que firma las cotizaciones del bot. Sin él, se usan los datos de la empresa. */
+  ejecutivo?: Ejecutivo
   registrarError?: (mensaje: string) => void
 }
 
@@ -78,7 +81,7 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
         await mensajero.enviarTexto(conversacionId, accion.texto)
         await mensajero.pasarAHumano(conversacionId, accion.motivo)
       } else if (borrador) {
-        const generada = await generarCotizacion(borrador, almacen, deps.carpetaPublica)
+        const generada = await generarCotizacion(borrador, almacen, deps.carpetaPublica, deps.ejecutivo)
         await conReintento(() => mensajero.enviarPdf(conversacionId, generada.pie, generada.pdf, generada.nombreArchivo))
         const { totales } = generada.cotizacion
         almacen.registrarCotizacion({

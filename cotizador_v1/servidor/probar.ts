@@ -3,6 +3,7 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { abrirAlmacen } from './almacen'
 import { procesarEvento } from './bot'
+import { leerEjecutivo } from './config'
 import type { Mensajero } from './mensajero'
 
 // Simulador local: conversa con el bot en la terminal, sin Chatwoot ni WhatsApp.
@@ -49,6 +50,7 @@ for await (const texto of consola) {
       almacen,
       mensajero,
       carpetaPublica: resolve(import.meta.dirname, '..', 'public'),
+      ejecutivo: leerEjecutivo(),
       registrarError: (m) => console.error(`⚠️ ${m}`),
     },
   )

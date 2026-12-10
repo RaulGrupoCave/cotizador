@@ -1,11 +1,14 @@
 import { useState, type CSSProperties } from 'react'
 import { LogoEmpresa } from '../../components/LogoEmpresa'
+import { FORMA_PAGO_POR_DEFECTO } from '../../config/condiciones'
 import { IVA_PORCENTAJE } from '../../config/impuestos'
 import { obtenerProductos } from '../../config/precios'
 import { calcularCotizacion } from '../../domain/calculos'
 import { armarCotizacion } from '../../domain/cotizacion'
-import type { Cliente, CotizacionLista, Empresa } from '../../domain/tipos'
-import { validarCliente } from '../../domain/validaciones'
+import type { Cliente, CotizacionLista, Ejecutivo, Empresa } from '../../domain/tipos'
+import { validarCliente, validarDatosCotizacion } from '../../domain/validaciones'
+import { guardarAsesor, leerAsesor } from '../../storage/preferencias'
+import { CardAsesor } from '../asesor/CardAsesor'
 import { CardCliente } from '../cliente/CardCliente'
 import { CardProductos } from '../items/CardProductos'
 import {
@@ -32,6 +35,9 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
   const [cliente, setCliente] = useState<Cliente>(CLIENTE_VACIO)
   const [entradas, setEntradas] = useState<EntradasProductos>({})
   const [precioEspecialTexto, setPrecioEspecialTexto] = useState('')
+  /** Asesor de este dispositivo: se recuerda entre cotizaciones. */
+  const [ejecutivo, setEjecutivo] = useState<Ejecutivo>(leerAsesor)
+  const [formaPago, setFormaPago] = useState(FORMA_PAGO_POR_DEFECTO)
   const [intentoGenerar, setIntentoGenerar] = useState(false)
   const [fecha] = useState(() => new Date())
   /** Número asignado al generar; se conserva si se vuelve a editar y generar. */
@@ -40,6 +46,7 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
   const [generada, setGenerada] = useState<CotizacionLista | null>(null)
 
   const erroresCliente = validarCliente(cliente)
+  const erroresDatos = validarDatosCotizacion(ejecutivo, formaPago)
   const { items, errores: erroresItems } = construirItems(productos, entradas)
   const subtotalNormal = calcularCotizacion(items, IVA_PORCENTAJE).totales.subtotalCentavos
   const precioEspecial = parsearPrecioEspecial(precioEspecialTexto, subtotalNormal)
@@ -48,6 +55,7 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
   const sinProductos = Object.keys(entradas).length === 0
   const esValida =
     Object.keys(erroresCliente).length === 0 &&
+    Object.keys(erroresDatos).length === 0 &&
     !sinProductos &&
     Object.keys(erroresItems).length === 0 &&
     !precioEspecial.error
@@ -55,6 +63,18 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
   function cambiarCliente(nuevo: Cliente) {
     setCliente(nuevo)
   }
+
+  /** Lo que se ve en la previsualización y, al generar, en el PDF. */
+  const datos = {
+    empresa,
+    cliente,
+    items,
+    ivaPorcentaje: IVA_PORCENTAJE,
+    precioEspecialCentavos: precioEspecial.centavos,
+    ejecutivo,
+    formaPago,
+  }
+  const vistaPrevia = armarCotizacion({ ...datos, numero: numero ?? '', fecha })
 
   function cambiarProducto(codigo: string, entrada: EntradaProducto | null) {
     setEntradas((actual) => {
@@ -78,17 +98,8 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
     }
     const numeroAsignado = numero ?? siguienteNumero(empresa)
     setNumero(numeroAsignado)
-    setGenerada(
-      armarCotizacion({
-        numero: numeroAsignado,
-        fecha: new Date(),
-        empresa,
-        cliente,
-        items,
-        ivaPorcentaje: IVA_PORCENTAJE,
-        precioEspecialCentavos: precioEspecial.centavos,
-      }),
-    )
+    guardarAsesor(ejecutivo)
+    setGenerada(armarCotizacion({ ...datos, numero: numeroAsignado, fecha: new Date() }))
     window.scrollTo(0, 0)
   }
 
@@ -110,9 +121,9 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
         >
           ←
         </button>
-        <LogoEmpresa empresa={empresa} tamano={40} />
+        <LogoEmpresa empresa={empresa} tamano={empresa.logo ? 30 : 40} anchoMaximo={140} />
         <div className="barra__textos">
-          <span className="barra__empresa">{empresa.nombreComercial}</span>
+          {!empresa.logo && <span className="barra__empresa">{empresa.nombreComercial}</span>}
           <span className="barra__subtitulo">{generada ? `Cotización ${generada.numero}` : 'Nueva cotización'}</span>
         </div>
       </header>
@@ -141,17 +152,16 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
             onCambioPrecioEspecial={setPrecioEspecialTexto}
           />
 
-          <CardPrevisualizacion
-            empresa={empresa}
-            cliente={cliente}
-            lineas={lineas}
-            totales={totales}
-            ivaPorcentaje={IVA_PORCENTAJE}
-            fecha={fecha}
-            numero={numero ?? undefined}
-            mensajeError={mensajeError}
-            onGenerar={generar}
+          <CardAsesor
+            ejecutivo={ejecutivo}
+            formaPago={formaPago}
+            errores={erroresDatos}
+            mostrarTodos={intentoGenerar}
+            onCambioEjecutivo={setEjecutivo}
+            onCambioFormaPago={setFormaPago}
           />
+
+          <CardPrevisualizacion cotizacion={vistaPrevia} mensajeError={mensajeError} onGenerar={generar} />
         </>
       )}
     </div>

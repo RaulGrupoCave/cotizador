@@ -23,11 +23,11 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-07 | Montos se manejan en **centavos (enteros)**; el IVA es configurable. |
 | 2026-12-07 | Una sola plantilla de PDF parametrizada por empresa. |
 | 2026-12-07 | Las empresas emisoras son **dos: DuoPrint (`duoprint`, prefijo `DP`) y TechLed (`techled`, prefijo `TL`)**. |
-| 2026-12-07 | Pantalla de selección: tarjetas con borde negro redondeado (boceto del usuario). **El logo va a la izquierda del nombre** (pedido del usuario), con la descripción corta debajo del nombre. En celular las tarjetas van una debajo de otra; desde 640px, lado a lado. Sin logo, se muestra un recuadro punteado con las iniciales. |
+| 2026-12-07 | Pantalla de selección: tarjetas con borde negro redondeado (boceto del usuario). **El logo va a la izquierda del nombre** (pedido del usuario), con la descripción corta debajo del nombre. *(2026-12-10: los logos reales ya traen el nombre, así que la tarjeta muestra el logo y la descripción debajo, sin repetir el nombre.)* En celular las tarjetas van una debajo de otra; desde 640px, lado a lado. Sin logo, se muestra un recuadro punteado con las iniciales. |
 | 2026-12-07 | La última empresa usada se guarda en `localStorage` (`cotizador.ultimaEmpresa`) y se marca en la tarjeta; no se salta la selección. |
 | 2026-12-07 | Pantalla de cotización = **3 cards**: (1) cliente: nombre, RUC/cédula, dirección; (2) productos con su precio; (3) previsualización + botón "Generar cotización". La previsualización usa los datos de la empresa escogida. |
 | 2026-12-07 | **Clientes especiales: NO se ingresa % de descuento.** Se ingresa el **valor TOTAL a cobrar, sin IVA** (`Cotizacion.precioEspecialCentavos`), en un único input en el resumen del card 2, junto al precio normal. **No hay precio especial por producto** (decisión del usuario: el precio especial es sobre el producto final). Descuento = precio normal − precio especial; no se permite un precio especial mayor al normal. |
-| 2026-12-07 | Totales de la cotización: **Subtotal → Descuento → IVA 15 % → Total**. El descuento va antes del IVA (el IVA se calcula sobre el subtotal con descuento). Si hubiera productos sin IVA, el descuento se reparte en proporción entre la base con IVA y la base 0 %. La fila Descuento se muestra siempre ($0,00 si no hay). |
+| 2026-12-07 | Totales de la cotización: **Subtotal → Descuento → IVA 15 % → Total**. El descuento va antes del IVA (el IVA se calcula sobre el subtotal con descuento). Si hubiera productos sin IVA, el descuento se reparte en proporción entre la base con IVA y la base 0 %. ~~La fila Descuento se muestra siempre ($0,00 si no hay).~~ Desde el 2026-12-10 la fila Descuento solo aparece si hay descuento (como en el sistema del grupo). |
 | 2026-12-07 | Card 2: los productos se agregan con un **input buscador** que al enfocarse despliega la lista completa y filtra al escribir (`BuscadorProductos.tsx`, patrón ARIA combobox). Solo se pueden elegir productos de la lista de precios; si no hay coincidencias se muestra "No se encontró…". Los agregados se muestran en el orden en que se eligieron. |
 | 2026-12-07 | Cambiar de empresa reinicia el formulario (cada empresa tiene productos distintos). |
 | 2026-12-07 | RUC de sociedades: no se exige el dígito verificador módulo 11 (el SRI emite RUC que no lo cumplen); sí se exige para cédula y RUC de persona natural. |
@@ -46,18 +46,26 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-08 | **Canal directo con la WhatsApp Cloud API de Meta** (decisión del usuario), además de Chatwoot: `servidor/whatsapp.ts`, webhook `GET/POST /webhooks/whatsapp` (firma `X-Hub-Signature-256` con el secreto de la app). La conversación es el número de WhatsApp del cliente; en los registros solo se muestran sus últimos 4 dígitos. Sin Chatwoot no hay bandeja de asesores: `ASESOR` solo queda en el registro del servidor. Cada canal se activa con sus variables (`WHATSAPP_TOKEN` / `CHATWOOT_URL`). |
 | 2026-12-08 | Meta: negocio **RAUME**, app **PRUEBA AUTOMATICA**, número real Raume +593 98 573 6875 (su webhook a nivel de app va a Chatwoot: **no cambiarlo**). Las pruebas usan el **número de prueba de Meta** (+1 555 158 4194) con un webhook propio por número (`pnpm bot:conectar-meta <url>`), y solo responde a los teléfonos en su lista de destinatarios permitidos. |
 
+| 2026-12-10 | **Diseño del PDF = el de las cotizaciones del sistema del grupo** (capturas del usuario), el mismo en la app web y en el bot (una sola plantilla, `generarPdf.ts`; textos compartidos en `src/domain/hoja.ts`). Colores de marca: Duocell `#e20606`, DuoPrint `#d40000`, Positronics `#23221e`, TechLed `#0122d3`. Logos **sin fondo** en `public/logos/<id>.png` (los envió el usuario). Validez **30 días** (en el sistema: emisión 10/12/2026 → válida hasta 09/01/2027). |
+| 2026-12-10 | **Asesor/ejecutivo en el PDF**: su correo va en el encabezado (debajo del teléfono de la empresa) y su nombre, correo y teléfono en el pie, con la dirección y la web de la empresa. Sin teléfono del asesor se usa el de la empresa. App web: card 3 "Asesor y forma de pago" (nombre y correo obligatorios), guardado en `localStorage` (`cotizador.asesor`). Bot: lo agrega solo, desde `EJECUTIVO_NOMBRE/CORREO/TELEFONO` de `servidor/.env` (no se escribe en el código). |
+| 2026-12-10 | **Forma de pago**: por defecto "Contado" (`src/config/condiciones.ts`). La app permite cambiarla; el bot siempre usa la de por defecto. |
+| 2026-12-10 | **Correo del cliente**: opcional en la app (se valida si se escribe). El bot lo pregunta después de la dirección; *NO* lo salta. |
+| 2026-12-10 | Tabla del PDF con columna **Desc.** como en el sistema; en v1 siempre va "-" porque el descuento es sobre el total (fila Descuento). En celulares de menos de 420 px la previsualización oculta esa columna para que quepa. |
+| 2026-12-10 | Fechas y hora del PDF siempre en hora de Ecuador (`America/Guayaquil`), formato `dd/mm/aaaa`, aunque el bot corra en un servidor con otra zona. |
+
 ## Pendientes por confirmar con el negocio
 
-- [ ] Datos de DuoPrint y TechLed: razón social, RUC, dirección, teléfono, correo, logo (PNG/SVG, va en `public/logos/`) y color de marca. Las descripciones actuales ("Impresión y artes gráficas", "Iluminación y pantallas LED") y los colores son supuestos.
+- [ ] Datos de las empresas: ya están razón social, RUC, dirección, teléfono, web, logo y color (2026-12-10). Faltan la descripción corta de Duocell y Positronics, el teléfono de Positronics y si hay un correo general por empresa (hoy en el PDF va el del asesor). Las descripciones de DuoPrint y TechLed son supuestas.
 - [ ] Lista de precios real de cada empresa (hoy hay 5 productos de ejemplo por empresa en `src/config/precios/`). ¿Precios incluyen o no IVA? (hoy se asume que NO).
 - [ ] Porcentaje de IVA (hoy 15 % en `src/config/impuestos.ts`) y si hay productos con tarifa 0%.
 - [ ] Confirmar que el precio especial se escribe **sin IVA** (hoy así). Si los vendedores piensan en el valor final con IVA, habría que cambiarlo.
-- [ ] Días de validez de la cotización y texto de condiciones (forma de pago, tiempo de entrega, etc.) por empresa.
+- [ ] Texto de condiciones (tiempo de entrega, etc.) por empresa. Validez: 30 días (igual al sistema); forma de pago: "Contado" por defecto.
 - [ ] ¿Se necesita cotizar productos que no están en la lista de precios (escritos a mano)?
 - [ ] ¿Hay un precio especial mínimo (tope de descuento)?
 - [ ] Formato de numeración (prefijo por empresa, ¿consecutivo por dispositivo es aceptable en v1?).
 - [ ] Campos obligatorios del cliente además de nombre, identificación y dirección.
-- [ ] ¿El nombre del vendedor/asesor debe aparecer en el PDF?
+- [ ] Numeración: el sistema del grupo usa `DCL-0001`, `DUO-0088`, `POSI-0001`, `TEC-0100`. La app y el bot siguen con `DC/DP/PS/TL-000001` (y `-W-` en el bot) para no repetir números del sistema. ¿Se unifica?
+- [ ] Bot: ¿un solo asesor para todas las cotizaciones (`EJECUTIVO_*`) o uno distinto por empresa / por número de WhatsApp?
 - [ ] ¿Pedir teléfono y correo del cliente para abrir WhatsApp/correo directo a su contacto?
 - [ ] Dónde se va a publicar (dominio / hosting).
 - [ ] Bot WhatsApp: ¿quién atiende cuando el cliente pide `ASESOR` sin Chatwoot? ¿Se activa un plan de Chatwoot o se queda con Meta directo?
