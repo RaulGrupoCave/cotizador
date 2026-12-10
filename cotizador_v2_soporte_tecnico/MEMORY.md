@@ -63,6 +63,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-09 | **Un problema escrito en vez de los datos no se guarda como dato** (falla de la conversación 6): si la respuesta coincide con un artículo con puntaje **0.85 o más** (`PUNTAJE_OTRO_PROBLEMA` en `flujo.ts`), se suma a "Lo que escribió el cliente" y los datos quedan "sin respuesta". El mismo mínimo vale para cambiar de artículo a mitad de los pasos, y un mensaje que empieza con "sí/ya/listo" nunca cambia de artículo. Es más alto que el 0.6 del motor porque las respuestas cortas se parecen a artículos por casualidad (búsqueda real: "la pantalla esta en la av amazonas…" 0.75 con `PAN-002`; "Si esta conectado" 0.65 y "ya lo revise" 0.61 con `PAN-004`). Supuesto del agente; se ajusta en la Fase 4. |
 | 2026-12-09 | `PAN-003`: la respuesta corta ya no repite los botones ("Es una falla conocida de las pantallas LG y se arregla con el control remoto."). Cambiado en `contenido/articulos/PAN-003.md` y guardado en Supabase real con `pnpm contenido:cargar --actualizar` (sigue `publicado`, sin `revisado_por`). |
 | 2026-12-09 | Después de pasar a un asesor el bot no responde (así está definido). Para seguir probando con la misma conversación hay que marcarla como resuelta en Chatwoot. |
+| 2026-12-09 | **El bot corre contra Supabase real**: reiniciado con `pnpm bot:iniciar` desde `bot/` (usa `bot/.env`), en una pestaña de terminal de la app; puerto 3002. `pnpm bot:iniciar` no recarga solo: tras cambiar código hay que detenerlo (Ctrl-C) y volver a arrancarlo. Los casos de las pruebas anteriores quedaron en la copia local, no en Supabase. |
 
 ## Supuestos (hechos por el agente, sin confirmar)
 
@@ -72,7 +73,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 
 ## Pendientes por confirmar con el usuario o el negocio
 
-- [ ] **Reiniciar el bot con el código nuevo** (2026-12-09): el que escucha en el puerto 3002 lo lanzó otra sesión, con el código anterior y contra la copia local. Detenerlo y arrancar `pnpm bot:iniciar` desde `bot/`, que usa `bot/.env` (Supabase real). Desde ahí los casos y consultas de prueba quedan en Supabase real: limpiarlos antes de salir a clientes.
+- [ ] **Confirmar el bot contra Supabase real con un mensaje de prueba** (WhatsApp o widget): el caso y la consulta deben quedar en `soporte.casos` y `soporte.consultas`. Esos datos de prueba hay que limpiarlos antes de salir a clientes.
 - [ ] **Lo que dejó ver la prueba por WhatsApp del 2026-12-09** (conversaciones 3 y 6 a 11 de Chatwoot local) y sigue abierto. Las fallas del "sí", de los datos y la repetición de `PAN-003` ya están arregladas (ver Decisiones).
   - **`PAN-002` y `PAN-003` se confunden** (conversación 8): a "La pantalla esta encendida pero no muestra publicidad" el bot ofreció "1. La pantalla LG no muestra el contenido / 2. La pantalla está en negro" y el usuario eligió la 2. Falta saber con soporte qué ve el cliente cuando falla la LG, y si conviene quitar "LG" del título.
   - Los mensajes copiados del texto del artículo sacan puntaje 1.00; con otras palabras salió 0.70–0.83. Para medir de verdad hacen falta mensajes de clientes (Fase 4).
