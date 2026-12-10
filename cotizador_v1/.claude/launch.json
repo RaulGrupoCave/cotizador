@@ -9,7 +9,7 @@
     {
       "name": "cotizador-rama-bot",
       "runtimeExecutable": "pnpm",
-      "runtimeArgs": ["--dir", "C:/Users/Personal/Documents/Trabajo/GrupoCave/cotizador-bot-whatsapp/cotizador_v1", "dev", "--port", "5174", "--strictPort"],
+      "runtimeArgs": ["--dir", "C:/Users/Personal/Documents/Trabajo/GrupoCave/cotizador-bot-whatsapp/cotizador_v1", "exec", "vite", "--port", "5174", "--strictPort"],
       "port": 5174
     }
   ]
