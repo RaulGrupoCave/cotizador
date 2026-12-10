@@ -1,10 +1,11 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import type { Borrador } from './conversacion'
+import type { AsesorBot, Borrador } from './conversacion'
 
 // Persistencia del servidor en SQLite (servidor/datos/cotizador.db): mensajes ya procesados,
-// borradores por conversación, numeración por empresa e historial mínimo (sin datos del cliente).
+// borradores por conversación, numeración por empresa, historial mínimo (sin datos del cliente)
+// y los datos del asesor de cada contacto (nombre y correo, para no pedirlos en cada cotización).
 
 /** Un borrador vence a las 24 h sin actividad (coincide con la ventana de servicio de WhatsApp). */
 export const VIGENCIA_BORRADOR_MS = 24 * 60 * 60 * 1000
@@ -30,6 +31,9 @@ export interface Almacen {
   /** Reserva el siguiente consecutivo de la empresa (atómico). */
   siguienteConsecutivo(empresaId: string): number
   registrarCotizacion(registro: RegistroCotizacion): void
+  /** Datos del asesor guardados para un contacto ("cw:12", "wa:5939…"). */
+  leerAsesor(contacto: string): AsesorBot | null
+  guardarAsesor(contacto: string, asesor: AsesorBot): void
   cerrar(): void
 }
 
@@ -51,6 +55,7 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
       subtotal INTEGER NOT NULL, descuento INTEGER NOT NULL, iva INTEGER NOT NULL, total INTEGER NOT NULL,
       conversacion INTEGER NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS asesores (contacto TEXT PRIMARY KEY, nombre TEXT NOT NULL, correo TEXT NOT NULL, actualizado INTEGER NOT NULL);
   `)
 
   const insertarProcesado = db.prepare('INSERT OR IGNORE INTO mensajes_procesados (id, fecha) VALUES (?, ?)')
@@ -67,6 +72,12 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
   )
   const insertarCotizacion = db.prepare(
     'INSERT INTO cotizaciones (numero, fecha, empresa, subtotal, descuento, iva, total, conversacion) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+
+  const selectAsesor = db.prepare('SELECT nombre, correo FROM asesores WHERE contacto = ?')
+  const upsertAsesor = db.prepare(
+    'INSERT INTO asesores (contacto, nombre, correo, actualizado) VALUES (?, ?, ?, ?) ' +
+      'ON CONFLICT(contacto) DO UPDATE SET nombre = excluded.nombre, correo = excluded.correo, actualizado = excluded.actualizado',
   )
 
   return {
@@ -111,6 +122,15 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
         r.totalCentavos,
         r.conversacionId,
       )
+    },
+
+    leerAsesor(contacto) {
+      const fila = selectAsesor.get(contacto) as { nombre: string; correo: string } | undefined
+      return fila ? { nombre: fila.nombre, correo: fila.correo } : null
+    },
+
+    guardarAsesor(contacto, asesor) {
+      upsertAsesor.run(contacto, asesor.nombre, asesor.correo, ahora())
     },
 
     cerrar: () => db.close(),

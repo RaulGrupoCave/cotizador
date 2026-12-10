@@ -44,3 +44,11 @@
   color: var(--texto-suave);
 }
 
+
+/* Texto de varias líneas (descripción de la cotización) */
+.campo__input--texto {
+  min-height: 96px;
+  resize: vertical;
+  line-height: 1.4;
+  font-family: inherit;
+}

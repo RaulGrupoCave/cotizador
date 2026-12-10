@@ -69,6 +69,7 @@ export async function generarCotizacion(
     ivaPorcentaje: IVA_PORCENTAJE,
     ejecutivo,
     formaPago: FORMA_PAGO_POR_DEFECTO,
+    descripcion: borrador.descripcion,
     // Decisión Fase 0: el bot nunca aplica precio especial; eso lo hace un vendedor.
   })
   const pdf = await generarPdfBytes(cotizacion, { cargarLogo: cargadorLogoDesdeCarpeta(carpetaPublica) })

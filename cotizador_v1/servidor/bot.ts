@@ -15,13 +15,18 @@ export interface EventoChatwoot {
   private?: boolean
   attachments?: unknown[]
   conversation?: { id?: number; status?: string }
+  /** En mensajes entrantes, el contacto que escribió. */
+  sender?: { id?: number; type?: string }
 }
 
 export interface Dependencias {
   almacen: Almacen
   mensajero: Mensajero
   carpetaPublica: string
-  /** Asesor que firma las cotizaciones del bot. Sin él, se usan los datos de la empresa. */
+  /**
+   * Respaldo del asesor (EJECUTIVO_* de servidor/.env): el teléfono se usa siempre; nombre y correo solo
+   * si el borrador no trae asesor (el bot se los pide a cada contacto la primera vez).
+   */
   ejecutivo?: Ejecutivo
   registrarError?: (mensaje: string) => void
 }
@@ -55,7 +60,16 @@ export function etiquetaConversacion(conversacionId: number): string {
 /** Adaptador de Chatwoot: filtra el evento y lo procesa como mensaje. */
 export async function procesarEvento(evento: EventoChatwoot, deps: Dependencias): Promise<void> {
   if (!debeProcesarse(evento)) return
-  await procesarMensaje({ id: `cw:${evento.id}`, conversacionId: evento.conversation.id, texto: evento.content ?? '' }, deps)
+  const contacto = typeof evento.sender?.id === 'number' && evento.sender.type !== 'user' ? evento.sender.id : undefined
+  await procesarMensaje(
+    {
+      id: `cw:${evento.id}`,
+      conversacionId: evento.conversation.id,
+      contactoId: contacto === undefined ? undefined : `cw:${contacto}`,
+      texto: evento.content ?? '',
+    },
+    deps,
+  )
 }
 
 export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependencias): Promise<void> {
@@ -70,7 +84,9 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
   }
 
   try {
-    const { borrador, acciones } = responder(almacen.leerBorrador(conversacionId), texto)
+    const contacto = mensaje.contactoId ?? `conv:${conversacionId}`
+    const { borrador, acciones, asesorNuevo } = responder(almacen.leerBorrador(conversacionId), texto, almacen.leerAsesor(contacto))
+    if (asesorNuevo) almacen.guardarAsesor(contacto, asesorNuevo)
     if (borrador) almacen.guardarBorrador(conversacionId, borrador)
     else almacen.borrarBorrador(conversacionId)
 
@@ -81,7 +97,9 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
         await mensajero.enviarTexto(conversacionId, accion.texto)
         await mensajero.pasarAHumano(conversacionId, accion.motivo)
       } else if (borrador) {
-        const generada = await generarCotizacion(borrador, almacen, deps.carpetaPublica, deps.ejecutivo)
+        const respaldo = deps.ejecutivo ?? { nombre: '', correo: '', telefono: '' }
+        const ejecutivo = borrador.asesor ? { ...borrador.asesor, telefono: respaldo.telefono } : respaldo
+        const generada = await generarCotizacion(borrador, almacen, deps.carpetaPublica, ejecutivo)
         await conReintento(() => mensajero.enviarPdf(conversacionId, generada.pie, generada.pdf, generada.nombreArchivo))
         const { totales } = generada.cotizacion
         almacen.registrarCotizacion({

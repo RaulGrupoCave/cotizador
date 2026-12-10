@@ -38,6 +38,7 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
   /** Asesor de este dispositivo: se recuerda entre cotizaciones. */
   const [ejecutivo, setEjecutivo] = useState<Ejecutivo>(leerAsesor)
   const [formaPago, setFormaPago] = useState(FORMA_PAGO_POR_DEFECTO)
+  const [descripcion, setDescripcion] = useState('')
   const [intentoGenerar, setIntentoGenerar] = useState(false)
   const [fecha] = useState(() => new Date())
   /** Número asignado al generar; se conserva si se vuelve a editar y generar. */
@@ -73,6 +74,7 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
     precioEspecialCentavos: precioEspecial.centavos,
     ejecutivo,
     formaPago,
+    descripcion,
   }
   const vistaPrevia = armarCotizacion({ ...datos, numero: numero ?? '', fecha })
 
@@ -155,10 +157,12 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
           <CardAsesor
             ejecutivo={ejecutivo}
             formaPago={formaPago}
+            descripcion={descripcion}
             errores={erroresDatos}
             mostrarTodos={intentoGenerar}
             onCambioEjecutivo={setEjecutivo}
             onCambioFormaPago={setFormaPago}
+            onCambioDescripcion={setDescripcion}
           />
 
           <CardPrevisualizacion cotizacion={vistaPrevia} mensajeError={mensajeError} onGenerar={generar} />

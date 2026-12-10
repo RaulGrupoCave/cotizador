@@ -6,10 +6,12 @@ Recibe los mensajes de WhatsApp a través del **Agent Bot** de Chatwoot, convers
 
 1. El bot pregunta para qué empresa es la cotización: 1) Duocell, 2) DuoPrint, 3) Positronics, 4) TechLed (número o nombre).
 2. Se escriben productos y cantidades: `2 servicio de instalación, 3 visitas técnicas` (también sirve el código, `GD-005 x 2`). Si un producto es ambiguo, el bot ofrece opciones numeradas. Si se escriben productos antes de elegir la empresa, se agregan apenas se elige.
-3. `LISTO` → pide nombre, cédula/RUC (o `CONSUMIDOR FINAL`) y dirección, uno por vez.
-4. Muestra el resumen con totales y espera `SÍ` → envía el PDF con el texto como pie, en un solo mensaje.
+3. `LISTO` → pide nombre, cédula/RUC (o `CONSUMIDOR FINAL`), dirección y correo del cliente (`NO` lo salta), uno por vez.
+4. Pide una **descripción** opcional para la cotización (tiempo de entrega, detalles del trabajo…); `NO` la salta.
+5. Solo la primera vez de cada contacto: pide **nombre y correo del asesor** (salen en el PDF) y los guarda. `MIS DATOS` los cambia en cualquier momento.
+6. Muestra el resumen con totales y espera `SÍ` → envía el PDF con el texto como pie, en un solo mensaje.
 
-Palabras clave en cualquier momento: `PRODUCTOS` (lista de precios de la empresa, en varios mensajes si es larga), `ASESOR` (pasa a una persona), `CANCELAR`, `NUEVA` (empieza otra y vuelve a preguntar la empresa).
+Palabras clave en cualquier momento: `MIS DATOS` (cambiar los datos del asesor), `PRODUCTOS` (lista de precios de la empresa, en varios mensajes si es larga), `ASESOR` (pasa a una persona), `CANCELAR`, `NUEVA` (empieza otra y vuelve a preguntar la empresa).
 
 ## Listas de productos
 

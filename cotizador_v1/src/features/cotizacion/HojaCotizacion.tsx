@@ -112,6 +112,13 @@ export function HojaCotizacion({ cotizacion }: Props) {
           </div>
         </dl>
 
+        {cotizacion.descripcion && (
+          <div className="hoja__notas hoja__descripcion">
+            <span className="hoja__etiqueta">Descripción</span>
+            <p>{cotizacion.descripcion}</p>
+          </div>
+        )}
+
         {empresa.notasPorDefecto.length > 0 && (
           <div className="hoja__notas">
             <span className="hoja__etiqueta">Condiciones</span>

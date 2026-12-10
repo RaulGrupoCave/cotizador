@@ -234,6 +234,13 @@
   padding-left: 18px;
 }
 
+/* Descripción de la cotización: respeta los saltos de línea que escribió el asesor */
+.hoja__descripcion p {
+  margin: 6px 0 0;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
 /* Asesor (izquierda) y cliente (derecha) */
 .hoja__firmas {
   display: flex;

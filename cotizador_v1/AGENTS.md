@@ -67,7 +67,7 @@ src/
     empresa/             # pantalla de selección de empresa
     cliente/             # card 1: datos del cliente
     items/               # card 2: selección de productos y cantidades
-    asesor/              # card 3: asesor y forma de pago
+    asesor/              # card 3: asesor, forma de pago y descripción
     cotizacion/          # pantalla, previsualización (HojaCotizacion) y vista final
     pdf/                 # plantilla (generarPdf.ts) y compartir
     historial/           # cotizaciones guardadas en el dispositivo

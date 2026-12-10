@@ -273,7 +273,19 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
   texto(formatearDolares(totales.totalCentavos), DERECHA - 5, yTotal + 7.3, { align: 'right' })
   y = yTotal + altoTotal + 8
 
-  // 6. Notas / condiciones de la empresa
+  // 6. Descripción de la cotización (si hay) y notas / condiciones de la empresa
+  if (cotizacion.descripcion) {
+    fuente(9, 'normal', TEXTO)
+    const partes: string[] = doc.splitTextToSize(seguro(cotizacion.descripcion), DERECHA - MARGEN)
+    if (y + 6 + partes.length * 4.5 > ALTO - ALTO_FRANJA - 8) {
+      doc.addPage()
+      y = 20
+    }
+    etiqueta('Descripción', MARGEN, y)
+    fuente(9, 'normal', TEXTO)
+    texto(partes, MARGEN, y + 5, { lineHeightFactor: 1.4 })
+    y += 5 + partes.length * 4.5 + 6
+  }
   if (empresa.notasPorDefecto.length > 0) {
     etiqueta('Condiciones', MARGEN, y)
     fuente(8.5, 'normal', TEXTO)

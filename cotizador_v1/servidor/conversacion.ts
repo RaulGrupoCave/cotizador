@@ -1,6 +1,7 @@
 import { buscarEmpresa, EMPRESAS } from '../src/config/empresas'
 import { IVA_PORCENTAJE } from '../src/config/impuestos'
 import { calcularCotizacion } from '../src/domain/calculos'
+import { LARGO_MAXIMO_DESCRIPCION, limpiarDescripcion } from '../src/domain/cotizacion'
 import { formatearDolares } from '../src/domain/dinero'
 import { formatearCantidad } from '../src/domain/formato'
 import type { IdEmpresa, ItemCotizacion } from '../src/domain/tipos'
@@ -14,7 +15,24 @@ import { catalogoDe, interpretarPedidos, todosLosProductos } from './interpretar
 
 export const CONSUMIDOR_FINAL = '9999999999999'
 
-export type Paso = 'empresa' | 'productos' | 'elegir' | 'nombre' | 'identificacion' | 'direccion' | 'correo' | 'confirmar'
+export type Paso =
+  | 'empresa'
+  | 'productos'
+  | 'elegir'
+  | 'nombre'
+  | 'identificacion'
+  | 'direccion'
+  | 'correo'
+  | 'descripcion'
+  | 'asesorNombre'
+  | 'asesorCorreo'
+  | 'confirmar'
+
+/** Asesor que arma la cotización por WhatsApp (sale en el PDF). Se recuerda por contacto. */
+export interface AsesorBot {
+  nombre: string
+  correo: string
+}
 
 export interface Borrador {
   paso: Paso
@@ -24,6 +42,14 @@ export interface Borrador {
   textoPendiente?: string
   items: { codigo: string; cantidad: number }[]
   cliente: { nombre?: string; identificacion?: string; direccion?: string; correo?: string }
+  /** Descripción u observaciones generales de la cotización (opcional). */
+  descripcion?: string
+  /** Asesor con el que se va a generar el PDF (el guardado del contacto o el que acaba de escribir). */
+  asesor?: AsesorBot
+  /** Nombre del asesor mientras se pide su correo. */
+  asesorNombre?: string
+  /** Paso al que se vuelve después de pedir los datos del asesor (MIS DATOS en medio de la cotización). */
+  pasoTrasAsesor?: Paso
   /** Pedido ambiguo esperando que el cliente elija una opción numerada. */
   pendiente?: { cantidad: number; opciones: { empresaId: IdEmpresa; codigo: string }[] }
 }
@@ -37,12 +63,19 @@ export type Accion =
 export interface Resultado {
   borrador: Borrador | null
   acciones: Accion[]
+  /** Datos del asesor recién escritos: se guardan para las próximas cotizaciones de este contacto. */
+  asesorNuevo?: AsesorBot
 }
 
 const PALABRAS_ASESOR = ['asesor', 'asesora', 'humano', 'persona', 'agente', 'vendedor', 'vendedora']
 const PALABRAS_LISTO = ['listo', 'lista', 'ya', 'nada mas', 'eso es todo', 'eso seria todo', 'es todo', 'no', 'ninguno', 'continuar', 'siguiente', 'fin']
 const PALABRAS_SI = ['si', 'sii', 's', 'ok', 'okay', 'dale', 'confirmo', 'confirmar', 'correcto', 'de acuerdo', 'generar', 'si generar']
 const PALABRAS_SIN_CORREO = ['no', 'no tiene', 'no tengo', 'ninguno', 'ninguna', 'sin correo', 'omitir', 'saltar', 'n a', 'na']
+const PALABRAS_SIN_DESCRIPCION = [...PALABRAS_SIN_CORREO, 'sin descripcion', 'nada', 'ninguna descripcion']
+/** Cambiar los datos del asesor guardados. No lleva la palabra "asesor", que pasa la conversación a una persona. */
+const PALABRAS_MIS_DATOS = ['mis datos', 'cambiar mis datos', 'cambiar datos', 'mis datos de asesor']
+/** Pasos donde se escribe texto libre: ahí "persona", "agente"… no piden un humano. */
+const PASOS_TEXTO_LIBRE: Paso[] = ['descripcion', 'asesorNombre', 'asesorCorreo']
 const PALABRAS_LISTA = [
   'productos', 'producto', 'lista', 'catalogo', 'menu', 'precios', 'precio', 'lista de precios',
   'lista de productos', 'ver productos', 'ver lista', 'ver catalogo',
@@ -179,8 +212,11 @@ function resumen(borrador: Borrador): string {
     `RUC / Cédula: ${identificacion === CONSUMIDOR_FINAL ? 'Consumidor final' : identificacion}`,
     `Dirección: ${direccion}`,
     `Correo: ${correo ?? 'sin correo'}`,
+    ...(borrador.descripcion ? ['', `Descripción: ${borrador.descripcion}`] : []),
     '',
-    'Responde *SÍ* para generar el PDF, o *CANCELAR*.',
+    `Asesor: ${borrador.asesor ? `${borrador.asesor.nombre} (${borrador.asesor.correo})` : 'sin datos'}`,
+    '',
+    'Responde *SÍ* para generar el PDF, o *CANCELAR*. Escribe *MIS DATOS* para cambiar los datos del asesor.',
   ].join('\n')
 }
 
@@ -194,6 +230,21 @@ function preguntaSiguiente(borrador: Borrador): string {
       return '¿Cuál es la dirección?'
     case 'correo':
       return '¿Cuál es el correo del cliente? Si no tiene, responde *NO*.'
+    case 'descripcion':
+      return [
+        '¿Quieres agregar una descripción a la cotización? Por ejemplo: tiempo de entrega, medidas o detalles del trabajo.',
+        'Escríbela en un solo mensaje, o responde *NO* para seguir sin descripción.',
+      ].join('\n')
+    case 'asesorNombre':
+      return 'Ahora tus datos de asesor, para el PDF. ¿Cuál es tu nombre? (solo te lo pido una vez)'
+    case 'asesorCorreo':
+      return '¿Cuál es tu correo de asesor?'
+    case 'empresa':
+      return preguntaEmpresa()
+    case 'productos':
+      return borrador.items.length === 0 && borrador.empresaId
+        ? pedirProductos(borrador.empresaId)
+        : '¿Algo más? Escribe otro producto, o *LISTO* para continuar.'
     case 'confirmar':
       return resumen(borrador)
     default:
@@ -271,15 +322,27 @@ function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaj
   return { borrador, acciones: [texto(partes.join('\n\n'))] }
 }
 
-/** Avanza la conversación con un mensaje de texto del cliente. */
-export function responder(anterior: Borrador | null, mensaje: string): Resultado {
+/**
+ * Avanza la conversación con un mensaje de texto del cliente.
+ * `asesorGuardado`: datos del asesor que ya se guardaron para este contacto (si hay, no se vuelven a pedir).
+ */
+export function responder(anterior: Borrador | null, mensaje: string, asesorGuardado?: AsesorBot | null): Resultado {
   const m = limpio(mensaje)
   const borrador: Borrador = anterior ? structuredClone(anterior) : nuevoBorrador()
   // Borradores de antes de elegir empresa (versión anterior del bot): se pregunta la empresa.
-  if (!borrador.empresaId && borrador.paso !== 'empresa') Object.assign(borrador, nuevoBorrador())
+  if (!borrador.empresaId && !['empresa', 'asesorNombre', 'asesorCorreo'].includes(borrador.paso)) {
+    Object.assign(borrador, nuevoBorrador())
+  }
+  if (asesorGuardado) borrador.asesor = asesorGuardado
 
   // Comandos que funcionan en cualquier paso.
-  if (m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))) {
+  if (PALABRAS_MIS_DATOS.includes(m) && borrador.paso !== 'asesorNombre' && borrador.paso !== 'asesorCorreo') {
+    borrador.pasoTrasAsesor = borrador.paso === 'elegir' ? 'productos' : borrador.paso
+    borrador.pendiente = undefined
+    borrador.paso = 'asesorNombre'
+    return { borrador, acciones: [texto('¿Cuál es tu nombre de asesor? Sale en el PDF de tus cotizaciones.')] }
+  }
+  if (!PASOS_TEXTO_LIBRE.includes(borrador.paso) && m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))) {
     return {
       borrador: anterior,
       acciones: [{ tipo: 'humano', texto: 'Te comunico con un asesor. En breve te responde una persona.', motivo: 'El cliente pidió un asesor.' }],
@@ -389,8 +452,50 @@ export function responder(anterior: Borrador | null, mensaje: string): Resultado
       } else {
         return { borrador, acciones: [texto(`Ese correo no parece válido. ${preguntaSiguiente(borrador)}`)] }
       }
-      borrador.paso = 'confirmar'
+      borrador.paso = 'descripcion'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'descripcion': {
+      if (PALABRAS_SIN_DESCRIPCION.includes(m)) {
+        borrador.descripcion = undefined
+      } else {
+        const descripcion = limpiarDescripcion(mensaje)
+        if (mensaje.trim().length > LARGO_MAXIMO_DESCRIPCION) {
+          return {
+            borrador,
+            acciones: [texto(`La descripción es muy larga (máximo ${LARGO_MAXIMO_DESCRIPCION} caracteres). Escríbela más corta, o responde *NO*.`)],
+          }
+        }
+        if (descripcion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+        borrador.descripcion = descripcion
+      }
+      borrador.paso = borrador.asesor ? 'confirmar' : 'asesorNombre'
+      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'asesorNombre': {
+      const nombre = mensaje.trim().replace(/\s+/g, ' ')
+      if (nombre.length < 3 || nombre.length > 80) {
+        return { borrador, acciones: [texto('Escribe tu nombre completo de asesor.')] }
+      }
+      borrador.asesorNombre = nombre
+      borrador.paso = 'asesorCorreo'
+      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'asesorCorreo': {
+      const correo = mensaje.trim()
+      if (!esCorreoValido(correo)) {
+        return { borrador, acciones: [texto(`Ese correo no parece válido. ${preguntaSiguiente(borrador)}`)] }
+      }
+      const asesorNuevo: AsesorBot = { nombre: borrador.asesorNombre ?? '', correo }
+      borrador.asesor = asesorNuevo
+      borrador.asesorNombre = undefined
+      borrador.paso = borrador.pasoTrasAsesor ?? 'confirmar'
+      borrador.pasoTrasAsesor = undefined
+      const aviso = `Guardé tus datos: ${asesorNuevo.nombre} (${asesorNuevo.correo}). Para cambiarlos escribe *MIS DATOS*.`
+      return { borrador, acciones: [texto(`${aviso}\n\n${preguntaSiguiente(borrador)}`)], asesorNuevo }
     }
 
     case 'confirmar': {

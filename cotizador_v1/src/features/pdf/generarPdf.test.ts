@@ -27,6 +27,7 @@ const cotizacion: CotizacionLista = {
   ivaPorcentaje: 15,
   ejecutivo: { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' },
   formaPago: 'Contado',
+  descripcion: 'Entrega en 5 días hábiles.\nIncluye instalación en Quito.',
   validaHasta: new Date(2027, 0, 6),
 }
 
@@ -49,6 +50,12 @@ describe('generarPdfCotizacion', () => {
     expect(blob.type).toBe('application/pdf')
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     expect(bytes.length).toBeGreaterThan(2000)
+  })
+
+  it('incluye la descripción solo si hay', async () => {
+    const texto = async (c: CotizacionLista) => new TextDecoder('latin1').decode(new Uint8Array(await (await generarPdfCotizacion(c)).arrayBuffer()))
+    expect(await texto(cotizacion)).toContain('Entrega en 5 d')
+    expect(await texto({ ...cotizacion, descripcion: '' })).not.toContain('Entrega en 5 d')
   })
 })
 

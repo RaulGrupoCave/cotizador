@@ -83,6 +83,8 @@ export interface CotizacionLista {
   ivaPorcentaje: number
   ejecutivo: Ejecutivo
   formaPago: string
+  /** Descripción / observaciones generales de la cotización (tiempo de entrega, detalles del trabajo…). Vacía = no se muestra. */
+  descripcion: string
   /** Fecha de emisión + días de validez de la empresa. */
   validaHasta: Date
 }
