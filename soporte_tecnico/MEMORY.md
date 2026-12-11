@@ -8,7 +8,9 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 - Atiende dos temas: **pantallas publicitarias** (el equipo) y **la plataforma** donde se administran.
 - El bot responde con lo que está en la **base de conocimiento en Supabase**. Si no sabe, pasa a un **asesor** en Chatwoot.
 - País: **Ecuador**. Idioma: **español**.
-- Carpeta: `cotizador_ia/cotizador_v2_soporte_tecnico/`. El repositorio git es `cotizador_ia` y también contiene `cotizador_v1` (cotizador de PDF y su bot de WhatsApp).
+- Carpeta: `cotizador_ia/soporte_tecnico/` (antes `cotizador_v2_soporte_tecnico`, renombrada el 2026-12-11). El repositorio git es `cotizador_ia` y también contiene `cotizador/` (cotizador de PDF y su bot de WhatsApp), que es un proyecto **aparte**: no se comparte código entre los dos.
+- La subcarpeta `soporte_tecnico/soporte_tecnico/` (plantilla de Vite) se conserva para el futuro **panel** (decisión del usuario, 2026-12-11).
+- El `project_id` de `supabase/config.toml` sigue siendo `cotizador_v2_soporte_tecnico` a propósito: es el nombre de los contenedores locales de Supabase y cambiarlo crearía una base local nueva y vacía.
 
 ## Decisiones tomadas
 
@@ -105,7 +107,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 
 ## Lo que ya se sabe de Chatwoot local (heredado de la v1)
 
-Detalle completo en [../cotizador_v1/plan-chatwoot-selfhost.md](../cotizador_v1/plan-chatwoot-selfhost.md).
+Detalle completo en [../cotizador/plan-chatwoot-selfhost.md](../cotizador/plan-chatwoot-selfhost.md).
 
 - Está en `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`, **fuera del repo**. Se abre en `http://localhost:3000`. Usa unos 3–4 GB de RAM: apagarlo con `docker compose stop` cuando no se use.
 - Ya tiene el Agent Bot **"Cotizador"** y las bandejas "Prueba Web" y "Cotizador bot pruebas" de la v1. **No cambiarlos.** Soporte crea su propio bot y su propia bandeja.
@@ -121,7 +123,7 @@ Detalle completo en [../cotizador_v1/plan-chatwoot-selfhost.md](../cotizador_v1/
 ## Notas para agentes
 
 - `soporte_tecnico/` sigue siendo la plantilla de Vite. No construir sobre ella hasta la Fase 6.
-- No modificar `cotizador_v1/` desde este proyecto. Se puede leer y copiar código de ahí.
+- No modificar `cotizador/` desde este proyecto. Se puede leer y copiar código de ahí.
 - **Nunca** guardar credenciales en el repo ni en este archivo. El usuario ya escribió una contraseña de producción en un chat anterior (2026-12-09) y se le recomendó cambiarla.
 - No usar datos reales de clientes en pruebas, `seed/`, `contenido/` ni commits.
 - Al terminar una tarea: marcarla en [PLAN.md](PLAN.md) y anotar aquí cualquier decisión nueva.

@@ -32,7 +32,7 @@ El bot contesta primero; el asesor siempre puede ver y tomar la conversación.
 Estructura objetivo:
 
 ```
-cotizador_v2_soporte_tecnico/
+soporte_tecnico/
   AGENTS.md  PLAN.md  MEMORY.md  CLAUDE.md
   bot/
     src/
@@ -58,7 +58,7 @@ cotizador_v2_soporte_tecnico/
 |---|---|
 | Lenguaje | TypeScript en todo |
 | Gestor de paquetes | **pnpm** (no usar npm ni yarn) |
-| Bot | Node.js 22.18 o mayor, que ejecuta los `.ts` directo (sin `tsx`): imports locales con extensión `.ts`, sin `enum`. Reutilizar lo ya probado en la v1: `chatwoot.ts`, `firma.ts`, `index.ts` de `cotizador_v1/servidor` (rama `docs/plan-chatwoot`) |
+| Bot | Node.js 22.18 o mayor, que ejecuta los `.ts` directo (sin `tsx`): imports locales con extensión `.ts`, sin `enum`. Reutilizar lo ya probado en la v1: `chatwoot.ts`, `firma.ts`, `index.ts` de `cotizador/bot/` |
 | Base de datos | Supabase (Postgres). Acceso desde el bot con `@supabase/supabase-js` |
 | Migraciones | Supabase CLI, archivos SQL en `supabase/migrations/` |
 | Pruebas | Vitest, junto al código (`*.test.ts`) |
@@ -107,12 +107,12 @@ cotizador_v2_soporte_tecnico/
 - No escribir teléfonos ni textos de clientes en `console.log`.
 
 ### Git
-- Rama principal `main`. El repositorio es la carpeta `cotizador_ia` (contiene también `cotizador_v1`).
+- Rama principal `main`. El repositorio es la carpeta `cotizador_ia` (contiene también `cotizador/`).
 - Commits en español, pequeños y descriptivos.
-- No modificar `cotizador_v1/` desde tareas de este proyecto.
+- No modificar `cotizador/` desde tareas de este proyecto.
 
 ## 5. Documentos del proyecto
 
 - [PLAN.md](PLAN.md): fases, tareas, criterios de aceptación y **diseño de las tablas**. Actualizar las casillas al completar tareas.
 - [MEMORY.md](MEMORY.md): decisiones, supuestos y pendientes por confirmar. Agregar ahí toda decisión nueva.
-- [../cotizador_v1/plan-chatwoot-selfhost.md](../cotizador_v1/plan-chatwoot-selfhost.md): cómo se instaló y probó Chatwoot en la PC (sirve de guía, no editar desde aquí).
+- [../cotizador/plan-chatwoot-selfhost.md](../cotizador/plan-chatwoot-selfhost.md): cómo se instaló y probó Chatwoot en la PC (sirve de guía, no editar desde aquí).

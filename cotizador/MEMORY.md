@@ -150,5 +150,5 @@ Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. 
 - En `pnpm dev`, la primera vez que se genera un PDF Vite puede recargar la página para optimizar `jspdf` (solo en desarrollo).
 - Servidor de desarrollo de la app: `http://localhost:5173` (`cotizador-dev` en `.claude/launch.json`).
 - No usar datos reales de clientes en pruebas, fixtures ni commits.
-- Las carpetas están en `GrupoCave\cotizador_ia\` (`cotizador` = web + bot + núcleo, `cotizador_v2_soporte_tecnico` = bot de soporte, `chatwoot-local` = Chatwoot en Docker).
+- Las carpetas están en `GrupoCave\cotizador_ia\` (`cotizador` = web + bot + núcleo, `soporte_tecnico` = bot de soporte, proyecto aparte, `chatwoot-local` = Chatwoot en Docker).
 - Al terminar una tarea: marcarla en [PLAN.md](PLAN.md) y anotar aquí cualquier decisión nueva.
