@@ -130,3 +130,10 @@
   outline-offset: -2px;
 }
 
+
+/* Descripción opcional de cada producto agregado (sale debajo del nombre en el PDF) */
+.producto__descripcion {
+  width: 100%;
+  min-height: 44px;
+  font-size: 0.9rem;
+}

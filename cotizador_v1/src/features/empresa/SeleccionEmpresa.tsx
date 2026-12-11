@@ -21,14 +21,15 @@ export function SeleccionEmpresa({ ultimaEmpresa, onSeleccionar }: Props) {
           <button
             key={empresa.id}
             type="button"
-            className="tarjeta-empresa"
+            className={`tarjeta-empresa${empresa.logo ? ' tarjeta-empresa--con-logo' : ''}`}
             style={{ '--color-empresa': empresa.color } as CSSProperties}
             onClick={() => onSeleccionar(empresa.id)}
           >
             {ultimaEmpresa === empresa.id && <span className="tarjeta-empresa__ultima">Última usada</span>}
-            <LogoEmpresa empresa={empresa} tamano={72} />
+            <LogoEmpresa empresa={empresa} tamano={empresa.logo ? 52 : 72} anchoMaximo={240} />
             <span className="tarjeta-empresa__textos">
-              <span className="tarjeta-empresa__nombre">{empresa.nombreComercial}</span>
+              {/* El logo ya trae el nombre: el texto solo se muestra si aún no hay logo. */}
+              {!empresa.logo && <span className="tarjeta-empresa__nombre">{empresa.nombreComercial}</span>}
               <span className="tarjeta-empresa__descripcion">{empresa.descripcion}</span>
             </span>
           </button>

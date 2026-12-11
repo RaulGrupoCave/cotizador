@@ -1,0 +1,491 @@
+import { describe, expect, it, vi } from 'vitest'
+import { buscarEmpresa, EMPRESAS } from '../src/config/empresas'
+import { abrirAlmacen, VIGENCIA_BORRADOR_MS } from './almacen'
+import { etiquetaConversacion, procesarEvento, procesarMensaje, type EventoChatwoot } from './bot'
+import type { Mensajero } from './mensajero'
+import { interpretarCliente, responder, type AsesorBot, type Borrador } from './conversacion'
+import { numeroWhatsapp } from './cotizar'
+import { calcularFirma, firmaValida, mismoTexto } from './firma'
+import { createHmac } from 'node:crypto'
+import { cargarCatalogos, leerListaProductos, obtenerProductos } from './catalogo'
+import { cantidadDe, catalogoDe, interpretarPedidos } from './interpretar'
+import { aFormatoWhatsApp, conversacionDeWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
+
+// Datos de prueba ficticios (nunca datos reales de clientes).
+const RUC_PRUEBA = '1710034065001'
+const catalogo = catalogoDe('duocell')
+
+describe('firma del webhook', () => {
+  const secreto = 'secreto-de-prueba'
+  const cuerpo = '{"event":"message_created"}'
+  const ahora = 1_800_000_000
+
+  it('acepta la firma correcta', () => {
+    const firma = calcularFirma(secreto, String(ahora), cuerpo)
+    expect(firmaValida(secreto, cuerpo, firma, String(ahora), ahora)).toBe(true)
+  })
+
+  it('rechaza cuerpo alterado, firma ausente y timestamp viejo', () => {
+    const firma = calcularFirma(secreto, String(ahora), cuerpo)
+    expect(firmaValida(secreto, cuerpo + ' ', firma, String(ahora), ahora)).toBe(false)
+    expect(firmaValida(secreto, cuerpo, undefined, String(ahora), ahora)).toBe(false)
+    expect(firmaValida(secreto, cuerpo, firma, String(ahora), ahora + 301)).toBe(false)
+    expect(firmaValida('otro', cuerpo, firma, String(ahora), ahora)).toBe(false)
+  })
+
+  it('compara la clave de la URL exactamente', () => {
+    expect(mismoTexto('abc123', 'abc123')).toBe(true)
+    expect(mismoTexto('abc12', 'abc123')).toBe(false)
+    expect(mismoTexto('', 'abc123')).toBe(false)
+  })
+})
+
+describe('listas de productos (CSV)', () => {
+  it('lee las 4 listas: una por empresa, con los precios en centavos', () => {
+    expect(cargarCatalogos()).toEqual(EMPRESAS.map((e) => ({ empresaId: e.id, productos: 92 })))
+    const instalacion = obtenerProductos('techled').find((p) => p.codigo === 'GD-003')
+    expect(instalacion).toEqual({ codigo: 'GD-003', nombre: 'Servicio de Instalación', unidad: 'unidad', precioCentavos: 25000, gravaIva: true })
+  })
+
+  it('acepta comillas, coma decimal, columnas extra y el ";" final de Excel', () => {
+    const csv = 'id;codigo;nombre;precio;unidad;grava_iva;\r\n1;A-1;"Pantalla 55"" LG; exterior";1500,5;m²;no;\r\n2;A-2;Visita;$50;;;\r\n'
+    expect(leerListaProductos(csv)).toEqual([
+      { codigo: 'A-1', nombre: 'Pantalla 55" LG; exterior', unidad: 'm²', precioCentavos: 150050, gravaIva: false },
+      { codigo: 'A-2', nombre: 'Visita', unidad: 'unidad', precioCentavos: 5000, gravaIva: true },
+    ])
+  })
+
+  it('dice qué archivo y fila corregir', () => {
+    expect(() => leerListaProductos('codigo;nombre\nA;B', 'x.csv')).toThrow('x.csv: falta la columna "precio"')
+    expect(() => leerListaProductos('codigo;nombre;precio\nA;B;1.500,00', 'x.csv')).toThrow('x.csv, fila 2: precio no válido')
+    expect(() => leerListaProductos('codigo;nombre;precio\nA;B;1\na;C;2', 'x.csv')).toThrow('fila 3: el código a está repetido')
+    expect(() => leerListaProductos('codigo;nombre;precio\n', 'x.csv')).toThrow('no tiene productos')
+  })
+})
+
+describe('interpretar pedidos (sin IA)', () => {
+  const codigos = (texto: string) =>
+    interpretarPedidos(texto, catalogo).map((p) => ({ cantidad: p.cantidad, codigos: p.candidatos.map((c) => c.producto.codigo) }))
+
+  it('entiende productos y cantidades en una frase', () => {
+    expect(codigos('dame la cotización de 2 servicios de instalación para Ferretería López')).toEqual([{ cantidad: 2, codigos: ['GD-003'] }])
+    expect(codigos('3 visitas técnicas y un letrero híbrido')).toEqual([
+      { cantidad: 3, codigos: ['GD-013'] },
+      { cantidad: 1, codigos: ['GD-005'] },
+    ])
+    expect(codigos('dos licencias anuales tekus')).toEqual([{ cantidad: 2, codigos: ['GD-032'] }])
+  })
+
+  it('acepta el código del producto', () => {
+    expect(codigos('GD-005 x 4')).toEqual([{ cantidad: 4, codigos: ['GD-005'] }])
+    expect(codigos('gd-100')).toEqual([{ cantidad: 1, codigos: ['GD-100'] }])
+  })
+
+  it('el tamaño escrito elige la pantalla y no se confunde con la cantidad', () => {
+    expect(codigos('2 pantallas lg 55 uh7n')).toEqual([{ cantidad: 2, codigos: ['GD-015'] }])
+    expect(codigos('pantalla lg 65 uh7n')).toEqual([{ cantidad: 1, codigos: ['GD-031'] }])
+    const pantalla55 = catalogo.filter((c) => c.producto.codigo === 'GD-015')
+    expect(cantidadDe('pantallas lg 55 uh7n x 3', pantalla55)).toBe(3)
+  })
+
+  it('nunca inventa productos', () => {
+    expect(codigos('quiero una pizza')).toEqual([{ cantidad: 1, codigos: [] }])
+  })
+})
+
+const ASESOR_PRUEBA = { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec' }
+
+/** Envía varios mensajes seguidos (con un asesor ya guardado) y devuelve el último resultado. */
+function conversar(...mensajes: string[]) {
+  return conversarComo(ASESOR_PRUEBA, ...mensajes)
+}
+
+function conversarComo(asesor: AsesorBot | null, ...mensajes: string[]) {
+  let borrador: Borrador | null = null
+  let resultado = responder(null, '', asesor)
+  for (const m of mensajes) {
+    resultado = responder(borrador, m, asesor)
+    borrador = resultado.borrador
+  }
+  return resultado
+}
+
+const textoDe = (r: ReturnType<typeof responder>) => r.acciones.map((a) => ('texto' in a ? a.texto : a.tipo)).join('\n')
+
+describe('datos del cliente en un solo mensaje', () => {
+  const esperado = { nombre: 'Comercial de Prueba S.A.', identificacion: RUC_PRUEBA, direccion: 'Quito, Av. Amazonas y Colón' }
+  it('uno por línea, con o sin etiquetas y en cualquier orden si las lleva', () => {
+    expect(interpretarCliente(`Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito, Av. Amazonas y Colón`)).toEqual(esperado)
+    expect(interpretarCliente(`Dirección: Quito, Av. Amazonas y Colón\nRUC: ${RUC_PRUEBA}\nNombre: Comercial de Prueba S.A.`)).toEqual(esperado)
+    expect(interpretarCliente(`Comercial de Prueba S.A.\nRUC 1710-034065-001\nQuito, Av. Amazonas y Colón`)).toEqual(esperado)
+  })
+  it('en una sola línea separada por comas, o con la identificación primero', () => {
+    expect(interpretarCliente(`Comercial de Prueba S.A., ${RUC_PRUEBA}, Quito, Av. Amazonas y Colón`)).toEqual(esperado)
+    expect(interpretarCliente(`${RUC_PRUEBA}\nComercial de Prueba S.A.\nQuito, Av. Amazonas y Colón`)).toEqual(esperado)
+    expect(interpretarCliente(`Comercial de Prueba S.A. ${RUC_PRUEBA}\nQuito, Av. Amazonas y Colón`)).toEqual(esperado)
+  })
+  it('consumidor final y nombres que empiezan como una etiqueta', () => {
+    expect(interpretarCliente('Rucalinda Cía. Ltda.\nConsumidor final\nCiudadela Kennedy')).toEqual({
+      nombre: 'Rucalinda Cía. Ltda.',
+      identificacion: '9999999999999',
+      direccion: 'Ciudadela Kennedy',
+    })
+    expect(interpretarCliente('Juan Prueba')).toEqual({ nombre: 'Juan Prueba' })
+  })
+  it('reconoce el correo en cualquier línea, con etiqueta o sin correo', () => {
+    expect(interpretarCliente(`compras@prueba.ec\nComercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito, Av. Amazonas y Colón`)).toEqual({
+      ...esperado,
+      correo: 'compras@prueba.ec',
+    })
+    expect(interpretarCliente(`Comercial de Prueba S.A., ${RUC_PRUEBA}, Quito, Av. Amazonas y Colón, compras@prueba.ec`).correo).toBe('compras@prueba.ec')
+    expect(interpretarCliente(`Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito, Av. Amazonas y Colón\nCorreo: compras@prueba.ec`).correo).toBe('compras@prueba.ec')
+    expect(interpretarCliente(`Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito, Av. Amazonas y Colón\nno tiene correo`)).toEqual({ ...esperado, correo: '' })
+  })
+})
+
+describe('conversación paso a paso', () => {
+  it('saluda y pregunta la empresa (1 a 4)', () => {
+    const t = textoDe(conversar('hola'))
+    expect(t).toContain('¿Para qué empresa es la cotización?')
+    expect(t).toContain('1) Duocell\n2) DuoPrint\n3) Positronics\n4) TechLed')
+    expect(conversar('hola').borrador?.paso).toBe('empresa')
+  })
+
+  it('elige la empresa por número o por nombre', () => {
+    expect(conversar('3').borrador?.empresaId).toBe('positronics')
+    expect(conversar('es para tech led').borrador?.empresaId).toBe('techled')
+    expect(conversar('duocell').borrador?.paso).toBe('productos')
+    expect(conversar('9').borrador?.empresaId).toBeUndefined()
+  })
+
+  it('completa una cotización y pide confirmación antes de generar', () => {
+    const r = conversar('1', '2 servicio de instalación', 'listo', 'no', 'no', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito\ncompras@prueba.ec`)
+    expect(r.borrador?.paso).toBe('confirmar')
+    expect(textoDe(r)).toContain('Asesor: Asesor Prueba (asesor@prueba.ec)')
+    expect(textoDe(r)).toContain('Correo: compras@prueba.ec')
+    expect(textoDe(r)).toContain('Resumen de la cotización — Duocell')
+    expect(textoDe(r)).toContain('$575,00') // 2 × $250,00 + IVA 15 %
+    const final = responder(r.borrador, 'Sí')
+    expect(final.acciones).toEqual([{ tipo: 'generar' }])
+  })
+
+  it('si escribe productos antes de elegir la empresa, los agrega al elegirla', () => {
+    const antes = conversar('2 servicios de instalación')
+    expect(antes.borrador?.paso).toBe('empresa')
+    expect(textoDe(antes)).toContain('enseguida agrego esos productos')
+    const r = responder(antes.borrador, '4')
+    expect(r.borrador?.empresaId).toBe('techled')
+    expect(r.borrador?.items).toEqual([{ codigo: 'GD-003', cantidad: 2 }])
+    expect(textoDe(r)).toContain('Cotización de **TechLed**')
+  })
+
+  it('el correo va en el mismo mensaje: es opcional y se valida si se escribe', () => {
+    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no')
+    expect(textoDe(base)).toContain('Correo (si no tiene, no lo escribas)')
+    const con = responder(base.borrador, 'Juan Prueba\nconsumidor final\nQuito\njuan@prueba.ec', ASESOR_PRUEBA)
+    expect(con.borrador?.cliente.correo).toBe('juan@prueba.ec')
+    expect(con.borrador?.paso).toBe('confirmar')
+    const malo = responder(base.borrador, 'Juan Prueba\nconsumidor final\nQuito\njuan@', ASESOR_PRUEBA)
+    expect(malo.borrador?.paso).toBe('cliente')
+    expect(textoDe(malo)).toContain('no parece válido')
+    const sinCorreo = responder(base.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA)
+    expect(sinCorreo.borrador?.cliente.correo).toBeUndefined()
+    expect(textoDe(sinCorreo)).toContain('Correo: sin correo')
+  })
+
+  it('pide una observación opcional y la muestra en el resumen', () => {
+    const base = conversar('1', '1 visita técnica', 'listo', 'no')
+    expect(base.borrador?.paso).toBe('observacion')
+    expect(textoDe(base)).toContain('observación')
+    const con = responder(base.borrador, 'Entrega en 5 días.\n\n\n\nUna persona del equipo instala.', ASESOR_PRUEBA)
+    expect(con.acciones[0].tipo).toBe('texto') // "persona" aquí no pide un humano
+    expect(con.borrador?.paso).toBe('cliente')
+    expect(con.borrador?.observacion).toBe('Entrega en 5 días.\n\nUna persona del equipo instala.')
+    expect(textoDe(responder(con.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA))).toContain('Observación: Entrega en 5 días.')
+    const sin = responder(base.borrador, 'No', ASESOR_PRUEBA)
+    expect(sin.borrador?.observacion).toBeUndefined()
+    expect(textoDe(responder(sin.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA))).not.toContain('Observación:')
+    expect(textoDe(responder(base.borrador, 'x'.repeat(700), ASESOR_PRUEBA))).toContain('muy larga')
+  })
+
+  it('después de LISTO ofrece una descripción por producto (opcional)', () => {
+    const agregados = conversar('1', '2 servicio de instalación, 1 visita técnica')
+    expect(textoDe(agregados)).toContain('**DESCRIBIR** para seguir con la descripción de cada producto')
+    expect(responder(agregados.borrador, 'Describir', ASESOR_PRUEBA).borrador?.paso).toBe('descripciones')
+    expect(responder(agregados.borrador, 'descripción', ASESOR_PRUEBA).borrador?.paso).toBe('descripciones')
+    const base = conversar('1', '2 servicio de instalación, 1 visita técnica', 'listo') // LISTO sigue funcionando
+    expect(base.borrador?.paso).toBe('descripciones')
+    expect(textoDe(base)).toContain('1) ')
+    const una = responder(base.borrador, '2 en horario nocturno', ASESOR_PRUEBA)
+    expect(una.borrador?.paso).toBe('descripciones')
+    expect(una.borrador?.items[1].descripcion).toBe('en horario nocturno')
+    expect(una.borrador?.items[0].descripcion).toBeUndefined()
+    expect(textoDe(responder(base.borrador, '7 algo', ASESOR_PRUEBA))).toContain('No hay un producto 7')
+    expect(textoDe(responder(base.borrador, 'sin número', ASESOR_PRUEBA))).toContain('número del producto')
+    const fin = conversar('1', '2 servicio de instalación, 1 visita técnica', 'listo', '2 en horario nocturno', 'listo',
+      'no', 'Juan Prueba\nconsumidor final\nQuito')
+    expect(fin.borrador?.paso).toBe('confirmar')
+    expect(textoDe(fin)).toContain('   en horario nocturno')
+
+    // Varias descripciones en un mismo mensaje, una por línea (caso real de la prueba en Chatwoot).
+    const varias = responder(base.borrador, '1 servicio incluye instalación, spliter y personal de instalación \n2 letrero de neón', ASESOR_PRUEBA)
+    expect(varias.borrador?.items[0].descripcion).toBe('servicio incluye instalación, spliter y personal de instalación')
+    expect(varias.borrador?.items[1].descripcion).toBe('letrero de neón')
+    expect(textoDe(varias)).toContain('**Servicio de Instalación** y **Visita Técnica**')
+    const conPunto = responder(base.borrador, '1. Servicio incluye instalación estructura, spliter\n2. Con luces neón', ASESOR_PRUEBA)
+    expect(conPunto.borrador?.items[0].descripcion).toBe('Servicio incluye instalación estructura, spliter')
+    expect(conPunto.borrador?.items[1].descripcion).toBe('Con luces neón')
+    // Las líneas sin número siguen la descripción anterior; un número repetido o que no es un producto es texto.
+    const largas = responder(base.borrador, '1 incluye estructura\nen la terraza\n2 de 3 metros\n1 sola cara', ASESOR_PRUEBA)
+    expect(largas.borrador?.items[0].descripcion).toBe('incluye estructura\nen la terraza')
+    expect(largas.borrador?.items[1].descripcion).toBe('de 3 metros\n1 sola cara')
+    const borrar = responder(varias.borrador, '1 borrar\n2 de noche', ASESOR_PRUEBA)
+    expect(borrar.borrador?.items[0].descripcion).toBeUndefined()
+    expect(borrar.borrador?.items[1].descripcion).toBe('de noche')
+    // Si una es muy larga no se guarda ninguna.
+    const muyLarga = responder(base.borrador, `1 corta\n2 ${'x'.repeat(300)}`, ASESOR_PRUEBA)
+    expect(textoDe(muyLarga)).toContain('muy larga')
+    expect(muyLarga.borrador?.items[0].descripcion).toBeUndefined()
+
+    // Con un solo producto no hace falta el número y sigue directo a la observación.
+    const solo = conversar('1', '1 visita técnica', 'listo', 'revisar 2 pantallas')
+    expect(solo.borrador?.items[0].descripcion).toBe('revisar 2 pantallas')
+    expect(solo.borrador?.paso).toBe('observacion')
+  })
+
+  it('pide nombre, RUC/cédula y dirección en un solo mensaje', () => {
+    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no')
+    expect(base.borrador?.paso).toBe('cliente')
+    expect(textoDe(base)).toContain('**uno por línea**')
+    const datos = responder(base.borrador, `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito`, ASESOR_PRUEBA)
+    expect(datos.borrador?.paso).toBe('confirmar')
+    expect(datos.borrador?.cliente).toMatchObject({
+      nombre: 'Comercial de Prueba S.A.',
+      identificacion: RUC_PRUEBA,
+      direccion: 'Av. Siempre Viva 123, Quito',
+    })
+    const falta = responder(base.borrador, 'Juan Prueba', ASESOR_PRUEBA)
+    expect(falta.borrador?.paso).toBe('cliente')
+    expect(textoDe(falta)).toContain('Me falta el RUC o la cédula y la dirección')
+  })
+
+  it('sin asesor guardado pide nombre y correo una vez y los devuelve para guardarlos', () => {
+    const base = conversarComo(null, '1', '1 visita técnica', 'listo', 'no', 'no', 'Juan Prueba\nconsumidor final\nQuito')
+    expect(base.borrador?.paso).toBe('asesorNombre')
+    const nombre = responder(base.borrador, 'Agente María Pérez')
+    expect(nombre.acciones[0].tipo).toBe('texto') // "agente" en su nombre no pide un humano
+    expect(nombre.borrador?.paso).toBe('asesorCorreo')
+    expect(textoDe(responder(nombre.borrador, 'maria@'))).toContain('no parece válido')
+    const correo = responder(nombre.borrador, 'maria@prueba.ec')
+    expect(correo.asesorNuevo).toEqual({ nombre: 'Agente María Pérez', correo: 'maria@prueba.ec' })
+    expect(correo.borrador?.paso).toBe('confirmar')
+    expect(textoDe(correo)).toContain('Asesor: Agente María Pérez (maria@prueba.ec)')
+  })
+
+  it('MIS DATOS cambia el asesor y vuelve al paso en que estaba', () => {
+    const r = conversar('1', '1 visita técnica', 'mis datos')
+    expect(r.borrador?.paso).toBe('asesorNombre')
+    const fin = conversarComo(ASESOR_PRUEBA, '1', '1 visita técnica', 'mis datos', 'Otro Asesor', 'otro@prueba.ec')
+    expect(fin.asesorNuevo).toEqual({ nombre: 'Otro Asesor', correo: 'otro@prueba.ec' })
+    expect(fin.borrador?.paso).toBe('productos')
+    expect(fin.borrador?.items).toEqual([{ codigo: expect.any(String), cantidad: 1 }])
+    expect(textoDe(fin)).toContain('¿Algo más?')
+  })
+
+  it('rechaza una cédula inválida y acepta consumidor final', () => {
+    const malo = conversar('1', '1 visita técnica', 'listo', 'no', 'no', 'Juan Prueba\n1234567890\nQuito')
+    expect(malo.borrador?.paso).toBe('cliente')
+    expect(textoDe(malo)).toContain('Cédula no válida')
+    const bueno = responder(malo.borrador, 'Juan Prueba\nconsumidor final\nQuito')
+    expect(bueno.borrador?.cliente.identificacion).toBe('9999999999999')
+  })
+
+  it('pregunta con opciones numeradas si el producto es ambiguo', () => {
+    const r = conversar('2', '3 pauta publicitaria')
+    expect(r.borrador?.paso).toBe('elegir')
+    expect(textoDe(r)).toContain('1) Pauta Publicitaria en Tótems — $250,00')
+    const elegido = responder(r.borrador, '1')
+    expect(elegido.borrador?.items).toEqual([{ codigo: 'GD-001', cantidad: 3 }])
+  })
+
+  it('palabras clave: asesor, cancelar y nueva', () => {
+    expect(conversar('1', '1 visita técnica', 'quiero un asesor').acciones[0].tipo).toBe('humano')
+    expect(conversar('1', '1 visita técnica', 'cancelar').borrador).toBeNull()
+    const nueva = conversar('1', '1 visita técnica', 'nueva')
+    expect(nueva.borrador?.items).toEqual([])
+    expect(nueva.borrador?.paso).toBe('empresa')
+  })
+
+  it('NUEVA seguida de productos pregunta la empresa y luego los agrega', () => {
+    const r = conversar('1', '1 visita técnica', 'nueva 2 servicio de instalación y 3 visitas técnicas', '2')
+    expect(r.borrador?.empresaId).toBe('duoprint')
+    expect(r.borrador?.items).toEqual([
+      { codigo: 'GD-003', cantidad: 2 },
+      { codigo: 'GD-013', cantidad: 3 },
+    ])
+    expect(textoDe(r)).not.toContain('No encontré')
+  })
+
+  it('PRODUCTOS: pide la empresa primero y luego manda la lista en varios mensajes cortos', () => {
+    expect(textoDe(conversar('Productos'))).toContain('Primero elige la empresa')
+    const r = conversar('1', 'ver productos')
+    expect(r.acciones.length).toBeGreaterThan(1)
+    for (const a of r.acciones) expect('texto' in a && a.texto.length).toBeLessThanOrEqual(4096)
+    expect(textoDe(r)).toContain('Productos de Duocell')
+    expect(textoDe(r)).toContain('(GD-100)')
+    expect(textoDe(r)).toContain('Precios sin IVA')
+  })
+})
+
+describe('almacén', () => {
+  it('idempotencia, numeración consecutiva y vencimiento del borrador', () => {
+    let reloj = 1_000_000
+    const almacen = abrirAlmacen(':memory:', () => reloj)
+    expect(almacen.marcarProcesado('cw:10')).toBe(true)
+    expect(almacen.marcarProcesado('cw:10')).toBe(false)
+    expect(almacen.marcarProcesado('wa:wamid.HBgM10')).toBe(true)
+    expect(almacen.siguienteConsecutivo('duoprint')).toBe(1)
+    expect(almacen.siguienteConsecutivo('duoprint')).toBe(2)
+    expect(almacen.siguienteConsecutivo('techled')).toBe(1)
+    expect(numeroWhatsapp(buscarEmpresa('duoprint')!, 2)).toBe('DP-W-000002')
+    expect(numeroWhatsapp(buscarEmpresa('duocell')!, 1)).toBe('DC-W-000001')
+
+    almacen.guardarBorrador(5, { paso: 'productos', items: [], cliente: {} })
+    expect(almacen.leerBorrador(5)).not.toBeNull()
+    reloj += VIGENCIA_BORRADOR_MS + 1
+    expect(almacen.leerBorrador(5)).toBeNull()
+    almacen.cerrar()
+  })
+})
+
+describe('procesarEvento (Chatwoot simulado)', () => {
+  function crearMensajero() {
+    return {
+      enviarTexto: vi.fn<Mensajero['enviarTexto']>(async () => {}),
+      enviarPdf: vi.fn<Mensajero['enviarPdf']>(async () => {}),
+      pasarAHumano: vi.fn<Mensajero['pasarAHumano']>(async () => {}),
+    }
+  }
+
+  const evento = (id: number, content: string, extra: Partial<EventoChatwoot> = {}): EventoChatwoot => ({
+    event: 'message_created',
+    id,
+    content,
+    message_type: 'incoming',
+    private: false,
+    conversation: { id: 77, status: 'pending' },
+    ...extra,
+  })
+
+  it('de punta a punta: genera y envía el PDF en un solo mensaje', async () => {
+    const almacen = abrirAlmacen(':memory:')
+    const mensajero = crearMensajero()
+    const ejecutivo = { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' }
+    const deps = { almacen, mensajero, carpetaPublica: 'public', ejecutivo }
+    const mensajes = ['2', '2 servicio de instalación', 'listo', 'no', 'Entrega en 5 días', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito`, 'María Asesora', 'maria@prueba.ec', 'si']
+    const deContacto = { sender: { id: 9, type: 'contact' } }
+    for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m, deContacto), deps)
+
+    expect(almacen.leerAsesor('cw:9')).toEqual({ nombre: 'María Asesora', correo: 'maria@prueba.ec' })
+    expect(mensajero.enviarPdf).toHaveBeenCalledTimes(1)
+    const [conversacion, pie, pdf, nombre] = mensajero.enviarPdf.mock.calls[0]
+    expect(conversacion).toBe(77)
+    expect(pie).toContain('DP-W-000001')
+    expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-')
+    expect(nombre).toBe('Cotizacion-DuoPrint-DP-W-000001-Comercial-de-Prueba-S-A.pdf')
+    expect(almacen.leerBorrador(77)).toBeNull()
+
+    // Otra conversación del mismo contacto: ya no pregunta los datos del asesor.
+    const otra = ['1', '1 visita técnica', 'listo', 'no', 'no', 'Cliente Prueba\nconsumidor final\nQuito']
+    const conv78 = { ...deContacto, conversation: { id: 78, status: 'pending' } }
+    for (const [i, m] of otra.entries()) await procesarEvento(evento(100 + i, m, conv78), deps)
+    expect(almacen.leerBorrador(78)?.paso).toBe('confirmar')
+    almacen.cerrar()
+  })
+
+  it('ignora reintentos, mensajes salientes, notas privadas y conversaciones abiertas', async () => {
+    const almacen = abrirAlmacen(':memory:')
+    const mensajero = crearMensajero()
+    const deps = { almacen, mensajero, carpetaPublica: 'public' }
+    await procesarEvento(evento(1, 'hola'), deps)
+    await procesarEvento(evento(1, 'hola'), deps)
+    await procesarEvento(evento(2, 'hola', { message_type: 'outgoing' }), deps)
+    await procesarEvento(evento(3, 'hola', { private: true }), deps)
+    await procesarEvento(evento(4, 'hola', { conversation: { id: 77, status: 'open' } }), deps)
+    expect(mensajero.enviarTexto).toHaveBeenCalledTimes(1)
+    almacen.cerrar()
+  })
+
+  it('si falla el envío del PDF, pasa la conversación a un humano', async () => {
+    const almacen = abrirAlmacen(':memory:')
+    const mensajero = crearMensajero()
+    mensajero.enviarPdf.mockRejectedValue(new Error('caído'))
+    const deps = { almacen, mensajero, carpetaPublica: 'public' }
+    almacen.guardarAsesor('conv:77', { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec' })
+    const mensajes = ['1', '1 visita técnica', 'listo', 'no', 'no', 'Cliente Prueba\nconsumidor final\nQuito', 'si']
+    for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m), deps)
+    expect(mensajero.enviarPdf).toHaveBeenCalledTimes(2) // un reintento
+    expect(mensajero.pasarAHumano).toHaveBeenCalledTimes(1)
+    expect(almacen.leerBorrador(77)?.paso).toBe('confirmar')
+    almacen.cerrar()
+  })
+})
+
+describe('WhatsApp directo (Meta)', () => {
+  it('pasa la negrita **X** (la que Chatwoot convierte) al formato de WhatsApp *X*', () => {
+    expect(aFormatoWhatsApp('Escribe **LISTO** o **MIS DATOS**.\n• 2 × Letrero')).toBe('Escribe *LISTO* o *MIS DATOS*.\n• 2 × Letrero')
+  })
+
+  // Número ficticio de prueba.
+  const WA_PRUEBA = '593990000001'
+  const NUMERO_ID = '1234567890'
+
+  const webhook = (mensajes: object[], numeroId = NUMERO_ID): EventoWhatsapp => ({
+    object: 'whatsapp_business_account',
+    entry: [{ changes: [{ field: 'messages', value: { metadata: { phone_number_id: numeroId }, messages: mensajes } }] }],
+  })
+
+  it('verifica la firma X-Hub-Signature-256 sobre el cuerpo crudo', () => {
+    const cuerpo = Buffer.from('{"object":"whatsapp_business_account"}')
+    const firma = 'sha256=' + createHmac('sha256', 'secreto-app').update(cuerpo).digest('hex')
+    expect(firmaMetaValida('secreto-app', cuerpo, firma)).toBe(true)
+    expect(firmaMetaValida('otro', cuerpo, firma)).toBe(false)
+    expect(firmaMetaValida('secreto-app', Buffer.from('{}'), firma)).toBe(false)
+    expect(firmaMetaValida('secreto-app', cuerpo, undefined)).toBe(false)
+  })
+
+  it('extrae los mensajes de texto de nuestro número e ignora estados y otros números', () => {
+    const evento = webhook([
+      { id: 'wamid.1', from: WA_PRUEBA, type: 'text', text: { body: '2 roll-up' } },
+      { id: 'wamid.2', from: WA_PRUEBA, type: 'image' },
+    ])
+    expect(mensajesEntrantes(evento, NUMERO_ID)).toEqual([
+      { id: 'wa:wamid.1', conversacionId: Number(WA_PRUEBA), texto: '2 roll-up' },
+      { id: 'wa:wamid.2', conversacionId: Number(WA_PRUEBA), texto: '' },
+    ])
+    expect(mensajesEntrantes(webhook([{ id: 'wamid.3', from: WA_PRUEBA, type: 'text', text: { body: 'x' } }], '999'), NUMERO_ID)).toEqual([])
+    expect(mensajesEntrantes({ object: 'page' }, NUMERO_ID)).toEqual([])
+    expect(conversacionDeWhatsapp('abc')).toBeNull()
+    expect(etiquetaConversacion(Number(WA_PRUEBA))).toBe('…0001')
+  })
+
+  it('de punta a punta: el número de WhatsApp es la conversación y recibe el PDF', async () => {
+    const almacen = abrirAlmacen(':memory:')
+    const mensajero = {
+      enviarTexto: vi.fn<Mensajero['enviarTexto']>(async () => {}),
+      enviarPdf: vi.fn<Mensajero['enviarPdf']>(async () => {}),
+      pasarAHumano: vi.fn<Mensajero['pasarAHumano']>(async () => {}),
+    }
+    const deps = { almacen, mensajero, carpetaPublica: 'public' }
+    const textos = ['Dame una cotización de 2 servicios de instalación', '3', 'listo', 'no', 'no', 'Comercial de Prueba S.A.\nconsumidor final\nQuito', 'Asesor Prueba', 'asesor@prueba.ec', 'sí']
+    for (const [i, body] of textos.entries()) {
+      for (const m of mensajesEntrantes(webhook([{ id: `wamid.${i}`, from: WA_PRUEBA, type: 'text', text: { body } }]), NUMERO_ID)) {
+        await procesarMensaje(m, deps)
+        await procesarMensaje(m, deps) // Meta reintenta: no se procesa dos veces
+      }
+    }
+    expect(mensajero.enviarPdf).toHaveBeenCalledTimes(1)
+    expect(mensajero.enviarPdf.mock.calls[0][0]).toBe(Number(WA_PRUEBA))
+    almacen.cerrar()
+  })
+})

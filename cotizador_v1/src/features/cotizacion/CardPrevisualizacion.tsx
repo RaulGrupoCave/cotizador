@@ -11,7 +11,7 @@ export function CardPrevisualizacion({ mensajeError, onGenerar, ...hoja }: Props
   return (
     <section className="card" aria-labelledby="titulo-previsualizacion">
       <h2 id="titulo-previsualizacion" className="card__titulo">
-        <span className="card__numero">3</span> Previsualización
+        <span className="card__numero">4</span> Previsualización
       </h2>
 
       <HojaCotizacion {...hoja} />

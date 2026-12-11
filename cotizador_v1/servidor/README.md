@@ -1,0 +1,87 @@
+# Servidor del bot de cotizaciones por WhatsApp
+
+Recibe los mensajes de WhatsApp a través del **Agent Bot** de Chatwoot, conversa paso a paso con el cliente y responde con el **PDF de la cotización** (misma lógica, precios y plantilla que la app web). Plan completo en [PLAN_CHATWOOT.md](../PLAN_CHATWOOT.md).
+
+## Cómo conversa (sin IA)
+
+1. El bot pregunta para qué empresa es la cotización: 1) Duocell, 2) DuoPrint, 3) Positronics, 4) TechLed (número o nombre).
+2. Se escriben productos y cantidades: `2 servicio de instalación, 3 visitas técnicas` (también sirve el código, `GD-005 x 2`). Si un producto es ambiguo, el bot ofrece opciones numeradas. Si se escriben productos antes de elegir la empresa, se agregan apenas se elige.
+3. `DESCRIBIR` (o `LISTO`) → ofrece una **descripción opcional por producto**: número + texto, una por línea para varios (`1 de 2 x 1 metros`⏎`2 con luces neón`); `LISTO` la salta.
+4. Pide una **observación** opcional (`NO` la salta) y después nombre, cédula/RUC (o `CONSUMIDOR FINAL`), dirección y correo opcional del cliente **en un solo mensaje**, uno por línea.
+5. Solo la primera vez de cada contacto: pide **nombre y correo del asesor** (salen en el PDF) y los guarda. `MIS DATOS` los cambia en cualquier momento.
+6. Muestra el resumen con totales y espera `SÍ` → envía el PDF con el texto como pie, en un solo mensaje.
+
+Palabras clave en cualquier momento: `MIS DATOS` (cambiar los datos del asesor), `PRODUCTOS` (lista de precios de la empresa, en varios mensajes si es larga), `ASESOR` (pasa a una persona), `CANCELAR`, `NUEVA` (empieza otra y vuelve a preguntar la empresa).
+
+## Listas de productos
+
+Cada empresa tiene su archivo en `src/config/precios/listas/lista_producto_<empresa>.csv` (`duocell`, `duoprint`, `positronics`, `techled`). **Son los mismos archivos que usa la app web.**
+
+- Se pueden editar con Excel. Separador `;`, codificación UTF-8.
+- Columnas obligatorias: `codigo`, `nombre`, `precio` (en dólares **sin IVA**, `250.00` o `250,00`). Opcionales: `unidad` (por defecto "unidad") y `grava_iva` (`no` = IVA 0 %). Las demás columnas (`id`, `descripcion`) se ignoran.
+- Hoy los 4 archivos son el mismo catálogo (92 productos `GD-xxx`, sacados del sistema automatix.com.ec el 2026-12-10). Si una empresa tiene su propia lista, se reemplaza solo su archivo.
+- **Después de cambiar un archivo hay que reiniciar el bot y volver a publicar la app web.** Si un archivo está mal, el bot no arranca y dice qué archivo y qué fila corregir.
+
+## Probar sin Chatwoot (simulador)
+
+```powershell
+pnpm bot:probar
+```
+
+Escribes como si fueras el cliente; los PDF quedan en `servidor/datos/pdfs/`.
+
+## Canal WhatsApp directo (Meta, sin Chatwoot)
+
+1. En Meta for Developers → app → WhatsApp → Configuración de la API: copia el token y el *Phone number ID* del número, y agrega tu celular a los destinatarios permitidos si es el número de prueba.
+2. Llena `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_APP_SECRET` (Configuración de la app → Básica) y `WHATSAPP_VERIFY_TOKEN` en `servidor/.env`.
+3. Con el servidor y el túnel corriendo, apunta el webhook **solo de ese número** al servidor (no toca el webhook de la app que usa Chatwoot):
+
+```powershell
+pnpm bot:conectar-meta https://<url-del-tunel>
+```
+
+## Correr en local
+
+```powershell
+Copy-Item servidor/.env.example servidor/.env   # y llenar los valores
+pnpm servidor:dev
+```
+
+Chatwoot tiene que poder llegar al webhook: exponer el puerto con un túnel y usar esa URL en el bot.
+
+```powershell
+cloudflared tunnel --url http://localhost:3001
+```
+
+Webhook del bot en Chatwoot: `https://<url-del-tunel>/webhooks/chatwoot/<CLAVE_RUTA_WEBHOOK>` (Chatwoot Cloud no da secreto de firma para bots, así que la clave en la URL protege el webhook). Si tu Chatwoot sí firma, usa `CHATWOOT_WEBHOOK_SECRET` y la URL sin clave. Monitoreo: `GET /salud`.
+
+## Desplegar (Docker)
+
+```powershell
+docker build -f servidor/Dockerfile -t cotizador-bot .
+```
+
+```powershell
+docker run -d --restart unless-stopped --env-file servidor/.env -v cotizador-datos:/app/datos -p 3001:3001 cotizador-bot
+```
+
+- Poner detrás del proxy HTTPS (`cotizador-api.<dominio>`).
+- Respaldar a diario el volumen `cotizador-datos` (numeración e historial).
+- Al cambiar las listas de `src/config/precios/listas/` o las empresas en `src/config/empresas.ts`, volver a desplegar **la app web y este servidor**.
+
+## Archivos
+
+| Archivo | Qué hace |
+|---|---|
+| `index.ts` | Servidor HTTP, verifica la firma y encola por conversación |
+| `firma.ts` | Verificación de `X-Chatwoot-Signature` |
+| `bot.ts` | Filtra eventos, idempotencia, ejecuta las acciones |
+| `conversacion.ts` | Máquina de pasos (función pura) |
+| `interpretar.ts` | Encuentra productos y cantidades en el texto |
+| `catalogo.ts` | Lee las listas de productos (CSV) de cada empresa |
+| `cotizar.ts` | Numeración `DP-W-000001`, arma la cotización y genera el PDF |
+| `chatwoot.ts` | Cliente de la API de Chatwoot |
+| `whatsapp.ts` | Canal directo con la API de WhatsApp de Meta (webhook, firma, envío de texto y PDF) |
+| `mensajero.ts` | Interfaz común de los canales |
+| `conectar-webhook-meta.ts` | Apunta el webhook de un número de Meta a este servidor |
+| `almacen.ts` | SQLite: borradores, mensajes procesados, numeración, historial |

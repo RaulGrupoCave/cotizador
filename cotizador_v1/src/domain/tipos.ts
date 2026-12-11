@@ -1,7 +1,7 @@
 // Tipos de dominio del cotizador. Los montos siempre en centavos (enteros).
 import type { LineaCalculada, Totales } from './calculos'
 
-export type IdEmpresa = 'duoprint' | 'techled'
+export type IdEmpresa = 'duocell' | 'duoprint' | 'positronics' | 'techled'
 
 export interface Empresa {
   id: IdEmpresa
@@ -12,8 +12,11 @@ export interface Empresa {
   ruc: string
   direccion: string
   telefono: string
+  /** Correo general de la empresa. En el PDF se muestra el del asesor; este solo si el asesor no tiene. */
   correo: string
-  /** Ruta dentro de /public (ej. "/logos/duoprint.png"). Vacío = mostrar espacio reservado. */
+  /** Sitio web, sin "https://" (ej. "www.duocell.com.ec"). Vacío = no se muestra. */
+  web: string
+  /** Ruta dentro de /public (ej. "/logos/duoprint.png"), PNG sin fondo. Vacío = mostrar espacio reservado. */
   logo?: string
   /** Color principal de la marca (hex). */
   color: string
@@ -41,9 +44,19 @@ export interface Cliente {
   correo?: string
 }
 
+/** Asesor/ejecutivo que hace la cotización. Sus datos salen en el encabezado y en el pie del PDF. */
+export interface Ejecutivo {
+  nombre: string
+  correo: string
+  /** Opcional: si está vacío se muestra el teléfono de la empresa. */
+  telefono: string
+}
+
 export interface ItemCotizacion {
   producto: Producto
   cantidad: number
+  /** Descripción de este producto en la cotización (medidas, color, detalles). Opcional; sale debajo del nombre. */
+  descripcion?: string
 }
 
 export interface Cotizacion {
@@ -70,4 +83,10 @@ export interface CotizacionLista {
   lineas: LineaCalculada[]
   totales: Totales
   ivaPorcentaje: number
+  ejecutivo: Ejecutivo
+  formaPago: string
+  /** Observación general de la cotización (tiempo de entrega, condiciones del trabajo…). Vacía = no se muestra. */
+  observacion: string
+  /** Fecha de emisión + días de validez de la empresa. */
+  validaHasta: Date
 }

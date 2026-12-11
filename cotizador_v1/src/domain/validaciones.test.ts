@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { esCedulaValida, esRucValido, validarCliente, validarIdentificacion } from './validaciones'
+import { esCedulaValida, esCorreoValido, esRucValido, validarCliente, validarDatosCotizacion, validarIdentificacion } from './validaciones'
 
 describe('esCedulaValida', () => {
   it('acepta cédulas con dígito verificador correcto', () => {
@@ -48,5 +48,28 @@ describe('validarCliente', () => {
     const errores = validarCliente({ nombre: ' ', direccion: '', identificacion: '' })
     expect(Object.keys(errores).sort()).toEqual(['direccion', 'identificacion', 'nombre'])
     expect(validarCliente({ nombre: 'Ana', direccion: 'Quito', identificacion: '1710034065' })).toEqual({})
+  })
+})
+
+describe('correo', () => {
+  it('acepta correos normales y rechaza los incompletos', () => {
+    expect(esCorreoValido('ventas@empresa.com.ec')).toBe(true)
+    expect(esCorreoValido('ventas@empresa')).toBe(false)
+    expect(esCorreoValido('ventas empresa@x.com')).toBe(false)
+  })
+
+  it('el correo del cliente es opcional, pero si se escribe debe ser válido', () => {
+    const base = { nombre: 'Ana', direccion: 'Quito', identificacion: '1710034065' }
+    expect(validarCliente({ ...base, correo: '' })).toEqual({})
+    expect(validarCliente({ ...base, correo: 'ana@' })).toEqual({ correo: 'Correo no válido' })
+  })
+
+  it('el asesor necesita nombre y correo; la forma de pago no puede quedar vacía', () => {
+    expect(validarDatosCotizacion({ nombre: '', correo: '', telefono: '' }, ' ')).toEqual({
+      nombre: 'Ingresa tu nombre',
+      correo: 'Ingresa tu correo',
+      formaPago: 'Ingresa la forma de pago',
+    })
+    expect(validarDatosCotizacion({ nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' }, 'Contado')).toEqual({})
   })
 })

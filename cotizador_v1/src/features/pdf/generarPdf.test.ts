@@ -1,16 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { EMPRESAS } from '../../config/empresas'
-import { PRODUCTOS_DUOPRINT } from '../../config/precios/duoprint'
+import { buscarEmpresa } from '../../config/empresas'
+import { obtenerProductos } from '../../config/precios'
 import { calcularCotizacion } from '../../domain/calculos'
 import type { CotizacionLista } from '../../domain/tipos'
 import { formatearNumero } from '../../storage/numeracion'
 import { generarPdfCotizacion, nombreArchivoPdf } from './generarPdf'
 
-const empresa = EMPRESAS[0]
+const empresa = buscarEmpresa('duoprint')!
+const PRODUCTOS_DUOPRINT = obtenerProductos('duoprint')
 const { lineas, totales } = calcularCotizacion(
   [
     { producto: PRODUCTOS_DUOPRINT[2], cantidad: 2.5 },
-    { producto: PRODUCTOS_DUOPRINT[4], cantidad: 1 },
+    { producto: PRODUCTOS_DUOPRINT[4], cantidad: 1, descripcion: 'Lona de 3 x 2 metros, full color' },
   ],
   15,
   8000,
@@ -24,6 +25,10 @@ const cotizacion: CotizacionLista = {
   lineas,
   totales,
   ivaPorcentaje: 15,
+  ejecutivo: { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' },
+  formaPago: 'Contado',
+  observacion: 'Entrega en 5 días hábiles.\nIncluye instalación en Quito.',
+  validaHasta: new Date(2027, 0, 6),
 }
 
 describe('numeración', () => {
@@ -45,5 +50,36 @@ describe('generarPdfCotizacion', () => {
     expect(blob.type).toBe('application/pdf')
     expect(new TextDecoder().decode(bytes.slice(0, 5))).toBe('%PDF-')
     expect(bytes.length).toBeGreaterThan(2000)
+  })
+
+  const textoPdf = async (c: CotizacionLista) => new TextDecoder('latin1').decode(new Uint8Array(await (await generarPdfCotizacion(c)).arrayBuffer()))
+
+  it('incluye la observación solo si hay', async () => {
+    const texto = await textoPdf(cotizacion)
+    expect(texto).toContain('Entrega en 5 d')
+    expect(texto).toContain('OBSERVACI')
+    expect(await textoPdf({ ...cotizacion, observacion: '' })).not.toContain('Entrega en 5 d')
+  })
+
+  it('pone la descripción de cada producto debajo de su nombre', async () => {
+    expect(await textoPdf(cotizacion)).toContain('Lona de 3 x 2 metros, full color')
+  })
+})
+
+describe('textos de la hoja (previsualización y PDF)', () => {
+  it('encabezado con el correo del asesor y pie con fecha y hora de Ecuador', async () => {
+    const { lineasEmpresa, lineasAsesor, textoGenerada, datosCotizacion } = await import('../../domain/hoja')
+    expect(lineasEmpresa(empresa, cotizacion.ejecutivo)).toEqual([
+      'RUC: 0992670835001',
+      empresa.direccion,
+      'Tel: 04 6018410',
+      'asesor@prueba.ec',
+    ])
+    // Sin teléfono del asesor se usa el de la empresa.
+    expect(lineasAsesor(empresa, cotizacion.ejecutivo)).toEqual(['asesor@prueba.ec', '04 6018410', empresa.direccion])
+    expect(textoGenerada({ numero: 'DP-000007', fecha: new Date('2026-12-10T16:45:00Z') })).toBe(
+      'Cotización N° DP-000007 - Generada el 10/12/2026 a las 11:45',
+    )
+    expect(datosCotizacion(cotizacion)).toContainEqual(['Ejecutivo', 'Asesor Prueba'])
   })
 })
