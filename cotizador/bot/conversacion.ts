@@ -73,7 +73,15 @@ const PALABRAS_ASESOR = ['asesor', 'asesora', 'humano', 'persona', 'agente', 've
 const PALABRAS_LISTO = ['listo', 'lista', 'ya', 'nada mas', 'eso es todo', 'eso seria todo', 'es todo', 'no', 'ninguno', 'continuar', 'siguiente', 'fin']
 /** Terminar de agregar productos y pasar a sus descripciones (además de las de PALABRAS_LISTO). */
 const PALABRAS_DESCRIBIR = ['describir', 'descripcion', 'descripciones', 'describirlos', 'agregar descripcion', 'agregar descripciones']
-const PREGUNTA_MAS_PRODUCTOS = '¿Algo más? Escribe otro *producto*, o **DESCRIBIR** para seguir con la descripción de cada producto.'
+/** Terminar de agregar productos y saltar las descripciones: va directo a la observación. */
+const PALABRAS_SIN_DESCRIPCION = [
+  'sin descripcion', 'sin descripciones', 'omitir', 'saltar', 'no describir', 'observacion', 'observaciones',
+]
+const PREGUNTA_MAS_PRODUCTOS = [
+  '¿Algo más? Escribe otro *producto*, o:',
+  '**DESCRIBIR** para agregar una descripción a cada producto.',
+  '**SIN DESCRIPCIÓN** para seguir directo a la observación.',
+].join('\n')
 const PALABRAS_SI = ['si', 'sii', 's', 'ok', 'okay', 'dale', 'confirmo', 'confirmar', 'correcto', 'de acuerdo', 'generar', 'si generar']
 const PALABRAS_SIN_CORREO = ['no', 'no tiene', 'no tengo', 'ninguno', 'ninguna', 'sin correo', 'omitir', 'saltar', 'n a', 'na']
 const PALABRAS_SIN_OBSERVACION = [...PALABRAS_SIN_CORREO, 'sin observacion', 'sin observaciones', 'nada', 'ninguna observacion']
@@ -477,7 +485,7 @@ function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaj
     }
     return {
       borrador,
-      acciones: [texto('No encontré ese producto. Escribe **PRODUCTOS** para ver la lista, o **DESCRIBIR** para seguir con la descripción de cada producto.')],
+      acciones: [texto(`No encontré ese producto. Escribe **PRODUCTOS** para ver la lista.\n\n${PREGUNTA_MAS_PRODUCTOS}`)],
     }
   }
 
@@ -585,11 +593,12 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
     }
 
     case 'productos': {
-      if (PALABRAS_LISTO.includes(m) || PALABRAS_DESCRIBIR.includes(m)) {
+      const sinDescripcion = PALABRAS_SIN_DESCRIPCION.includes(m)
+      if (sinDescripcion || PALABRAS_LISTO.includes(m) || PALABRAS_DESCRIBIR.includes(m)) {
         if (borrador.items.length === 0) {
           return { borrador, acciones: [texto(`Aún no agregaste productos.\n\n${pedirProductos(borrador.empresaId!)}`)] }
         }
-        borrador.paso = 'descripciones'
+        borrador.paso = sinDescripcion ? 'observacion' : 'descripciones'
         return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
       }
       return procesarProductos({ ...borrador, empresaId: borrador.empresaId! }, mensaje)

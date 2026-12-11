@@ -212,7 +212,13 @@ describe('conversación paso a paso', () => {
 
   it('después de LISTO ofrece una descripción por producto (opcional)', () => {
     const agregados = conversar('1', '2 servicio de instalación, 1 visita técnica')
-    expect(textoDe(agregados)).toContain('**DESCRIBIR** para seguir con la descripción de cada producto')
+    expect(textoDe(agregados)).toContain('**DESCRIBIR** para agregar una descripción a cada producto')
+    expect(textoDe(agregados)).toContain('**SIN DESCRIPCIÓN** para seguir directo a la observación')
+    // SIN DESCRIPCIÓN salta las descripciones y va directo a la observación.
+    const sinDescripcion = responder(agregados.borrador, 'Sin descripción', ASESOR_PRUEBA)
+    expect(sinDescripcion.borrador?.paso).toBe('observacion')
+    expect(textoDe(sinDescripcion)).toContain('**observación**')
+    expect(sinDescripcion.borrador?.items.every((i) => !i.descripcion)).toBe(true)
     expect(responder(agregados.borrador, 'Describir', ASESOR_PRUEBA).borrador?.paso).toBe('descripciones')
     expect(responder(agregados.borrador, 'descripción', ASESOR_PRUEBA).borrador?.paso).toBe('descripciones')
     const base = conversar('1', '2 servicio de instalación, 1 visita técnica', 'listo') // LISTO sigue funcionando
