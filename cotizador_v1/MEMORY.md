@@ -2,7 +2,7 @@
 
 Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada decisión nueva (con fecha) y mover los pendientes a "Decisiones" cuando se resuelvan.
 
-> **Dónde está el código (2026-12-10):** el bot de WhatsApp (`servidor/`), las 4 empresas, las listas CSV y el diseño nuevo del PDF están en la rama **`docs/plan-chatwoot`** (carpeta `GrupoCave\cotizador-bot-whatsapp`), todavía sin unir a `main`. Este archivo, PLAN.md y AGENTS.md se mantienen **iguales en `main` y en esa rama**.
+> **Dónde está el código (2026-12-10):** el bot de WhatsApp (`servidor/`), las 4 empresas, las listas CSV y el diseño nuevo del PDF están en la rama **`docs/plan-chatwoot`** (carpeta `GrupoCave\cotizador_ia\cotizador-bot-whatsapp`), todavía sin unir a `main`. Este archivo, PLAN.md y AGENTS.md se mantienen **iguales en `main` y en esa rama**.
 
 ## Contexto esencial
 
@@ -19,7 +19,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | Fecha | Decisión |
 |---|---|
 | 2026-12-07 | Stack: Vite + React 19 + TypeScript, gestor **pnpm**. |
-| 2026-12-07 | La app es una **PWA** instalable (`vite-plugin-pwa`), con funcionamiento sin conexión. |
+| 2026-12-07 | ~~La app es una **PWA** instalable (`vite-plugin-pwa`), con funcionamiento sin conexión.~~ Pasa a la **v2** (ver 2026-12-11). |
 | 2026-12-07 | El PDF de la app se genera **en el navegador** (sin servidor). |
 | 2026-12-07 | La app web va **sin backend**: clientes, historial y numeración se guardan en el dispositivo (IndexedDB/localStorage). (El bot sí tiene servidor, ver 2026-12-08.) |
 | 2026-12-07 | Empresas y listas de precios viven en archivos de configuración (`src/config/`), no en componentes. |
@@ -65,6 +65,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-10 | **Bot: varias descripciones de producto en un solo mensaje** (error visto en Chatwoot: "1 …⏎2 …" se guardaba entero en el producto 1). Con varios productos, cada línea que empieza con el número de un producto (`1 `, `1.`, `1)`, `1-`) abre su descripción; las líneas sin número siguen la anterior, y un número repetido o que no es de un producto se toma como texto ("2 caras impresas"). Se valida todo antes de guardar (si una es muy larga, no se guarda ninguna). Solo por líneas: "1 xxx, 2 yyy" en una sola línea sigue yendo al producto 1 (`separarDescripciones()` en `servidor/conversacion.ts`). |
 | 2026-12-10 | **Bot: datos del cliente en un solo mensaje** (pedido del usuario): nombre o razón social, RUC/cédula, dirección y **correo (opcional)** juntos, uno por línea (o separados por comas). Lo que va antes de la identificación es el nombre y lo que va después la dirección; el correo se reconoce por la "@" en cualquier línea (sin correo: no se escribe, o "no tiene correo"). Acepta etiquetas ("RUC:", "Dirección:", "Nombre:", "Correo:") en cualquier orden y *CONSUMIDOR FINAL*. Si falta algo, la cédula/RUC no es válido o el correo está mal escrito, pide todos los datos otra vez (`interpretarCliente()` en `servidor/conversacion.ts`). Los borradores guardados con los pasos viejos (`nombre`, `identificacion`, `direccion`, `descripcion`) se pasan solos a los nuevos (el paso `correo` aparte solo queda para esos borradores). |
 | 2026-12-10 | La numeración **no** se cambió al formato del sistema (`DCL-0001`, `DUO-0088`…) para no repetir números que ya existen allá. Pendiente de confirmar abajo. |
+| 2026-12-11 | **La v1 queda completa para desplegar** (decisión del usuario): app web y bot listos; en PLAN.md solo falta la Fase 7 (despliegue). La **PWA pasa a la v2**: la v1 se publica como página web normal (las reglas de PWA de AGENTS.md aplican cuando se haga). El **historial** (Fase 6) y el **autocompletar clientes** siguen pendientes, sin marcar, y no impiden desplegar. Los puntos que dependen del negocio quedan en "Por confirmar con el negocio" de PLAN.md. |
 
 ## Pendientes por confirmar con el negocio
 
@@ -147,4 +148,5 @@ Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. 
 - En `pnpm dev`, la primera vez que se genera un PDF Vite puede recargar la página para optimizar `jspdf` (solo en desarrollo).
 - Servidores de desarrollo: `main` en `http://localhost:5173` (`cotizador-dev`); la rama del bot en `http://localhost:5174` (`cotizador-rama-bot` en `.claude/launch.json`).
 - No usar datos reales de clientes en pruebas, fixtures ni commits.
+- Las carpetas están en `GrupoCave\cotizador_ia\` (`cotizador_v1` = `main`, `cotizador-bot-whatsapp` = rama `docs/plan-chatwoot`, `chatwoot-local` = Chatwoot en Docker).
 - Al terminar una tarea: marcarla en [PLAN.md](PLAN.md) y anotar aquí cualquier decisión nueva.
