@@ -4,7 +4,7 @@ Plan de trabajo de la **primera versión**. Marcar `[x]` al completar cada tarea
 Lineamientos en [AGENTS.md](AGENTS.md); decisiones y contexto en [MEMORY.md](MEMORY.md).
 Bot de cotizaciones por WhatsApp (fuera del alcance original de la v1; Meta directo o Chatwoot): [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md). Usa la misma configuración, cálculos y plantilla de PDF que la app.
 
-> El código del bot, las 4 empresas y el PDF nuevo están en la rama `docs/plan-chatwoot` (carpeta `cotizador_ia\cotizador-bot-whatsapp`), todavía sin unir a `main`.
+> El código del bot, las 4 empresas y el PDF nuevo ya están en `main` (unidos el 2026-12-11).
 
 > **Estado (2026-12-11): la app web y el bot de WhatsApp están completos para la v1. Solo falta el despliegue (Fase 7).**
 > Quedan sin marcar el historial (Fase 6) y el autocompletar clientes (Fase 2), y los puntos que dependen de una respuesta del negocio (abajo, "Por confirmar con el negocio"); ninguno impide desplegar. La PWA pasó a la v2.
@@ -122,7 +122,7 @@ Decisión del 2026-12-11: la v1 se publica como página web normal (se abre desd
 
 ## Fase 7 — Despliegue y entrega (lo único que falta para la v1)
 
-- [ ] Unir la rama `docs/plan-chatwoot` a `main` (app web nueva + bot).
+- [x] Unir la rama `docs/plan-chatwoot` a `main` (app web nueva + bot).
 - [ ] Definir dónde se publica la app (dominio) y dónde se aloja el bot.
 - [ ] **App web:** desplegar en hosting estático con HTTPS (Vercel, Netlify o Cloudflare Pages — por definir). HTTPS hace falta para el menú Compartir del celular.
 - [ ] **Bot:** desplegar `servidor/` (hay `servidor/Dockerfile`) con su `servidor/.env` (ver `.env.example`), HTTPS, reinicio automático y copia de seguridad de `servidor/datos/`. Pasos de Meta/Chatwoot en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md).

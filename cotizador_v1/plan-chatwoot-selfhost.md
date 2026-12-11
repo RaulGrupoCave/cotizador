@@ -40,7 +40,7 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
 | Disco libre | 96 GB | Las imágenes de Docker ocupan unos 2–3 GB. |
 | Docker Desktop | Instalado (29.7.2), apagado | Usa WSL2. Hay que abrirlo antes de empezar. |
 | cloudflared | Instalado | Para el túnel. |
-| Código del bot | Rama `docs/plan-chatwoot` | Todavía no está en `main`. |
+| Código del bot | `main` (`cotizador_v1/servidor/`) | Unido a `main` el 2026-12-11. |
 
 ---
 

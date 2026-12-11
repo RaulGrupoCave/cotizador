@@ -106,7 +106,7 @@ Reglas del contrato:
 
 **Listo cuando:** todas las rutas responden según el contrato en staging y las pantallas no cambiaron.
 
-## Paso 4: Cambios en el bot (`servidor/`, rama aparte desde `docs/plan-chatwoot`)
+## Paso 4: Cambios en el bot (`servidor/`, rama aparte desde `main`)
 
 - [ ] Variables nuevas en `servidor/.env.example`: `AUTOMATIX_API_URL` y `AUTOMATIX_API_CLAVE`. Si están vacías, el bot sigue con la lista de precios local (como hoy).
 - [ ] Separar la lista de precios detrás de una interfaz `Catalogo` con dos versiones:
