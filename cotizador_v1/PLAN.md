@@ -4,17 +4,20 @@ Plan de trabajo de la **primera versión**. Marcar `[x]` al completar cada tarea
 Lineamientos en [AGENTS.md](AGENTS.md); decisiones y contexto en [MEMORY.md](MEMORY.md).
 Bot de cotizaciones por WhatsApp (fuera del alcance original de la v1; Meta directo o Chatwoot): [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md). Usa la misma configuración, cálculos y plantilla de PDF que la app.
 
-> El código del bot, las 4 empresas y el PDF nuevo están en la rama `docs/plan-chatwoot` (carpeta `cotizador-bot-whatsapp`), todavía sin unir a `main`.
+> El código del bot, las 4 empresas y el PDF nuevo están en la rama `docs/plan-chatwoot` (carpeta `cotizador_ia\cotizador-bot-whatsapp`), todavía sin unir a `main`.
+
+> **Estado (2026-12-11): la app web y el bot de WhatsApp están completos para la v1. Solo falta el despliegue (Fase 7).**
+> Quedan sin marcar el historial (Fase 6) y el autocompletar clientes (Fase 2), y los puntos que dependen de una respuesta del negocio (abajo, "Por confirmar con el negocio"); ninguno impide desplegar. La PWA pasó a la v2.
 
 ## Objetivo de la v1
 
-Una app web instalable en el celular (PWA) donde el usuario escoge la empresa emisora, ingresa los datos del cliente, agrega productos con los precios de esa empresa y genera un **PDF de cotización** (mismo diseño que el sistema de cotizaciones del grupo) que puede descargar o compartir.
+Una app web pensada para el celular donde el usuario escoge la empresa emisora, ingresa los datos del cliente, agrega productos con los precios de esa empresa y genera un **PDF de cotización** (mismo diseño que el sistema de cotizaciones del grupo) que puede descargar o compartir. Además, un **bot de WhatsApp** que arma la misma cotización conversando y manda el mismo PDF.
 
 ## Flujo del usuario
 
 ```
-[Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades]
-        → [4. Asesor, pago y descripción] → [5. Previsualización y totales]
+[Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades / descripción]
+        → [4. Asesor, pago y observación] → [5. Previsualización y totales]
         → [6. Generar PDF: descargar / compartir]
                                          ↓
                                   [Historial en el dispositivo]
@@ -27,6 +30,7 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - Facturación electrónica (SRI).
 - Edición de la lista de precios desde la app (se editan en archivos de configuración).
 - Envío automático por correo desde un servidor.
+- **PWA** (instalar como ícono en el celular y funcionar sin conexión): pasa a la **v2** (decisión del 2026-12-11). Ver "Para la v2" al final.
 
 ---
 
@@ -46,7 +50,6 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - [x] ~~`src/config/precios/<empresa>.ts` con 5 productos de ejemplo~~ → reemplazado por las listas CSV (abajo).
 - [x] (2026-12-10) 4 empresas (Duocell, DuoPrint, Positronics, TechLed) y listas reales en CSV (`src/config/precios/listas/`), las mismas para la app web y el bot. Hoy las 4 listas son el mismo catálogo de 92 productos sacado del sistema del grupo.
 - [x] (2026-12-10) Logos sin fondo de las 4 empresas (`public/logos/<id>.png`), RUC, dirección, teléfono, web y color tomados de las cotizaciones del sistema del grupo.
-- [ ] Datos que faltan (descripción corta, correo general, teléfono de Positronics, prefijos `DC`/`PS`) — ver pendientes en MEMORY.md.
 - [x] Pantalla **"Escoger empresa"**: una tarjeta por empresa con borde redondeado (según boceto), logo y descripción corta (sin logo: iniciales + nombre). Se marca la "Última usada".
 
 **Aceptación:** al escoger una empresa, el resto del flujo usa solo sus datos y precios. Agregar una empresa nueva no requiere tocar componentes.
@@ -55,7 +58,6 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 
 - [x] Card 1 "Datos del cliente": nombre o razón social, RUC o cédula, dirección.
 - [x] (2026-12-10) Correo del cliente, opcional (se valida si se escribe). El bot lo pide en el mismo mensaje de los datos del cliente (opcional).
-- [ ] (Si el negocio lo pide) teléfono, pasaporte, observaciones.
 - [x] `src/domain/validaciones.ts`: cédula (módulo 10), RUC (natural, sociedad privada, pública) y consumidor final `9999999999999`.
 - [x] Mensajes de error claros en español, junto al campo; al pulsar "Generar" se salta al primer error.
 - [ ] Autocompletar clientes ya usados antes en el dispositivo (buscar por cédula/RUC o nombre).
@@ -69,7 +71,6 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - [x] **Precio especial** (clientes especiales): un solo input sobre el **total** (no por producto), junto al precio normal. Se escribe el valor total sin IVA que se va a cobrar, no un %. El card muestra el precio normal tachado y el descuento al cliente ($ y %). No puede ser mayor al precio normal.
 - [x] Previsualización: fila **Descuento** entre Subtotal e IVA; el IVA se calcula sobre el subtotal ya con descuento.
 - [x] Buscador de productos.
-- [ ] (Si el negocio lo pide) permitir productos que no están en la lista, escribiendo nombre y precio a mano.
 - [x] `src/domain/calculos.ts` (funciones puras, en centavos): subtotal por ítem, subtotal normal vs. cobrado, base gravada / base 0%, IVA, total.
 - [x] Pruebas unitarias de cálculos y validaciones (Vitest, `pnpm test`).
 
@@ -92,20 +93,23 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 - [x] (2026-12-10) Bot: **nombre, RUC/cédula, dirección y correo (opcional) del cliente en un solo mensaje** (uno por línea, o separados por comas; acepta etiquetas como "RUC:" o "Correo:").
 - [x] (2026-12-10) Bot: pide nombre y correo del asesor la primera vez y los recuerda por contacto (*MIS DATOS* para cambiarlos).
 - [x] (2026-12-10) Validez 30 días y fechas/hora en zona de Ecuador (`dd/mm/aaaa`).
-- [ ] Confirmar con el negocio la numeración (¿formato del sistema `DUO-0088`?) y el texto de condiciones por empresa — ver MEMORY.md.
-- [ ] Probar WhatsApp y correo en un Android y un iPhone reales.
 
 **Aceptación:** el PDF se ve bien en celular y al imprimir en A4; se puede compartir por WhatsApp desde Android.
 
-## Fase 5 — PWA (ícono en el celular)
+## Bot de WhatsApp (completo)
 
-- [ ] Instalar y configurar `vite-plugin-pwa` (manifest + service worker, `registerType: 'autoUpdate'`).
-- [ ] Íconos: 192×192, 512×512, maskable, `apple-touch-icon` 180×180, favicon.
-- [ ] Metas para iOS: `apple-mobile-web-app-capable`, `apple-mobile-web-app-title`, `apple-mobile-web-app-status-bar-style`.
-- [ ] Funcionamiento sin conexión (precache de la app, logos y fuentes).
-- [ ] Botón/aviso "Instalar app" en Android (`beforeinstallprompt`) e instrucciones para iPhone ("Compartir → Agregar a pantalla de inicio").
+Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
 
-**Aceptación:** en Android (Chrome) y iPhone (Safari) se puede agregar al inicio, abre a pantalla completa sin barra del navegador y genera un PDF en modo avión.
+- [x] (2026-12-08) Servidor `servidor/` (Node 24 + `tsx`, SQLite) con los canales **Meta directo** y **Chatwoot**; usa la misma configuración, cálculos y plantilla de PDF que la app.
+- [x] (2026-12-09) Prueba de punta a punta aprobada: Meta → Chatwoot en Docker → bot → texto y PDF → `ASESOR`.
+- [x] (2026-12-10) Elegir empresa al empezar; productos por nombre o código desde las listas CSV.
+- [x] (2026-12-10) Flujo: empresa → productos → **DESCRIBIR** → descripción por producto (varias en un mensaje, una por línea) → observación → datos del cliente en un solo mensaje → asesor (solo la primera vez) → resumen → **SÍ** → PDF.
+- [x] (2026-12-10) Palabras clave en negrita con `**` (Chatwoot las convierte; en Meta directo las convierte el bot).
+- [x] Pruebas automáticas de la conversación y de los canales (`pnpm test`), y simulador en consola (`pnpm bot:probar`).
+
+## Fase 5 — PWA → pasa a la v2
+
+Decisión del 2026-12-11: la v1 se publica como página web normal (se abre desde el navegador del celular). Las tareas de la PWA están en "Para la v2" al final.
 
 ## Fase 6 — Historial
 
@@ -116,10 +120,26 @@ Una app web instalable en el celular (PWA) donde el usuario escoge la empresa em
 
 **Aceptación:** las cotizaciones siguen disponibles después de cerrar y abrir la app.
 
-## Fase 7 — Despliegue y entrega
+## Fase 7 — Despliegue y entrega (lo único que falta para la v1)
 
-- [ ] Desplegar en hosting estático con HTTPS (necesario para PWA): Vercel, Netlify o Cloudflare Pages — por definir.
-- [ ] Probar en al menos un Android y un iPhone reales.
-- [ ] README con instrucciones de uso, cómo agregar una empresa y cómo actualizar precios.
+- [ ] Unir la rama `docs/plan-chatwoot` a `main` (app web nueva + bot).
+- [ ] Definir dónde se publica la app (dominio) y dónde se aloja el bot.
+- [ ] **App web:** desplegar en hosting estático con HTTPS (Vercel, Netlify o Cloudflare Pages — por definir). HTTPS hace falta para el menú Compartir del celular.
+- [ ] **Bot:** desplegar `servidor/` (hay `servidor/Dockerfile`) con su `servidor/.env` (ver `.env.example`), HTTPS, reinicio automático y copia de seguridad de `servidor/datos/`. Pasos de Meta/Chatwoot en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md).
+- [ ] **Bot:** decidir el canal de producción (Chatwoot propio, Chatwoot Cloud con plan o Meta directo) y conectar el número real de WhatsApp. Ojo: el webhook del número de Raume hoy apunta a Chatwoot (ver MEMORY.md).
+- [ ] Probar en al menos un Android y un iPhone reales: generar el PDF y compartirlo por WhatsApp y por correo; cotización completa por el bot.
+- [ ] README con instrucciones de uso, cómo agregar una empresa y cómo actualizar precios (hoy `README.md` es el de la plantilla de Vite).
 
-**Aceptación:** URL pública con HTTPS; usuarios del grupo pueden instalarla y generar cotizaciones.
+**Aceptación:** URL pública con HTTPS donde los usuarios del grupo generan cotizaciones, y el bot responde en el número de WhatsApp de producción.
+
+## Por confirmar con el negocio (no impide desplegar)
+
+- [ ] Datos que faltan (descripción corta, correo general, teléfono de Positronics, prefijos `DC`/`PS`) — ver pendientes en MEMORY.md.
+- [ ] Numeración (¿formato del sistema `DUO-0088`?) y texto de condiciones por empresa — ver MEMORY.md.
+- [ ] (Si el negocio lo pide) teléfono, pasaporte y observaciones del cliente.
+- [ ] (Si el negocio lo pide) productos que no están en la lista, escribiendo nombre y precio a mano.
+
+## Para la v2
+
+- PWA (antes Fase 5): `vite-plugin-pwa` (manifest + service worker, `registerType: 'autoUpdate'`); íconos 192×192, 512×512, maskable, `apple-touch-icon` 180×180 y favicon; metas para iOS; funcionamiento sin conexión (precache de la app, logos y fuentes); aviso "Instalar app" en Android e instrucciones para iPhone. Aceptación: se agrega al inicio, abre a pantalla completa y genera un PDF en modo avión.
+- Servidor para la app web: numeración e historial compartidos entre dispositivos.
