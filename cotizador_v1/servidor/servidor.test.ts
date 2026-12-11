@@ -162,7 +162,8 @@ describe('conversación paso a paso', () => {
     const r = conversar('1', '2 servicio de instalación', 'listo', 'no', 'no', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito\ncompras@prueba.ec`)
     expect(r.borrador?.paso).toBe('confirmar')
     expect(textoDe(r)).toContain('Asesor: Asesor Prueba (asesor@prueba.ec)')
-    expect(textoDe(r)).toContain('Correo: compras@prueba.ec')
+    // Datos del cliente sin etiquetas: nombre en negrita, RUC, dirección y correo, uno por línea.
+    expect(textoDe(r)).toContain(`**Comercial de Prueba S.A.**\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito\ncompras@prueba.ec\n`)
     expect(textoDe(r)).toContain('Resumen de la cotización — Duocell')
     expect(textoDe(r)).toContain('$575,00') // 2 × $250,00 + IVA 15 %
     const final = responder(r.borrador, 'Sí')
@@ -190,7 +191,7 @@ describe('conversación paso a paso', () => {
     expect(textoDe(malo)).toContain('no parece válido')
     const sinCorreo = responder(base.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA)
     expect(sinCorreo.borrador?.cliente.correo).toBeUndefined()
-    expect(textoDe(sinCorreo)).toContain('Correo: sin correo')
+    expect(textoDe(sinCorreo)).toContain('**Juan Prueba**\nConsumidor final\nQuito\nsin correo\n')
   })
 
   it('pide una observación opcional y la muestra en el resumen', () => {
