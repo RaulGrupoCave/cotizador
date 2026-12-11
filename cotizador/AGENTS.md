@@ -1,7 +1,7 @@
 # AGENTS.md — Cotizador v1 (Grupo Cave)
 
 Lineamientos para cualquier agente (Claude, Codex, Copilot, etc.) o persona que trabaje en este repositorio.
-Antes de empezar, leer también [PLAN.md](PLAN.md) (qué se va a hacer y en qué orden) y [MEMORY.md](MEMORY.md) (hechos y decisiones que siempre hay que tener presentes).
+Leer siempre [MEMORY.md](MEMORY.md) (hechos y decisiones que siempre hay que tener presentes). [PLAN.md](PLAN.md) (qué se va a hacer y en qué orden) se lee cuando la tarea toca una fase del plan o hay que marcar una casilla.
 
 ## 1. Qué es este proyecto
 

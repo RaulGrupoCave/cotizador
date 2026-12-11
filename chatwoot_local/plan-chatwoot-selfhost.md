@@ -47,7 +47,7 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
 ## Paso 1: Levantar Chatwoot en Docker
 
 - [x] Abrir Docker Desktop y comprobar que `docker info` responde.
-- [x] Crear una carpeta **fuera del repo**: `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`. *(2026-12-11: ahora es `cotizador_ia\chatwoot_local\`, dentro del repo; el `.env` sigue fuera de git.)*
+- [x] Crear una carpeta **fuera del repo**: `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`. *(2026-12-11: ahora es `bots_whatsapp\chatwoot_local\`, dentro del repo; el `.env` sigue fuera de git.)*
 - [x] Crear el `docker-compose.yml` a partir del oficial de Chatwoot, con estos servicios:
   - `rails` (`chatwoot/chatwoot:latest`), publicado solo en `127.0.0.1:3000`.
   - `sidekiq`: misma imagen, procesa los trabajos en segundo plano (envío a WhatsApp, webhooks).

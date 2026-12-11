@@ -1,6 +1,6 @@
 # MEMORY.md — Lo que todo agente debe saber
 
-Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada decisión nueva (con fecha) y mover los pendientes a "Decisiones" cuando se resuelvan.
+Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo viejo o superado va a [MEMORY_historial.md](MEMORY_historial.md). **Agregar aquí** cada decisión nueva (con fecha) y mover los pendientes a "Decisiones" cuando se resuelvan.
 
 > **Dónde está el código (2026-12-11):** todo está en `main`, en la carpeta `cotizador/`, que es un workspace de pnpm con tres partes: `web/` (página de cotización), `bot/` (bot de WhatsApp) y `nucleo/` (lo que comparten: empresas, listas de precios, cálculos, validaciones, plantilla del PDF y logos). Los comandos (`pnpm dev`, `pnpm test`, `pnpm servidor`…) se corren desde `cotizador/`.
 
@@ -25,7 +25,6 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 | 2026-12-07 | Empresas y listas de precios viven en archivos de configuración (`nucleo/src/config/`), no en componentes. |
 | 2026-12-07 | Montos se manejan en **centavos (enteros)**; el IVA es configurable. |
 | 2026-12-07 | Una sola plantilla de PDF parametrizada por empresa. |
-| 2026-12-07 | ~~Las empresas emisoras son dos: DuoPrint y TechLed.~~ Reemplazado el 2026-12-10: son **cuatro** (ver abajo). |
 | 2026-12-07 | Pantalla de selección: tarjetas con borde negro redondeado (boceto del usuario). **El logo va a la izquierda del nombre** (pedido del usuario), con la descripción corta debajo del nombre. *(2026-12-10: los logos reales ya traen el nombre, así que la tarjeta muestra el logo y la descripción debajo, sin repetir el nombre.)* En celular las tarjetas van una debajo de otra; desde 640px, lado a lado. Sin logo, se muestra un recuadro punteado con las iniciales. |
 | 2026-12-07 | La última empresa usada se guarda en `localStorage` (`cotizador.ultimaEmpresa`) y se marca en la tarjeta; no se salta la selección. |
 | 2026-12-07 | ~~Pantalla de cotización = 3 cards.~~ Desde el 2026-12-10 son **4 cards**: (1) cliente: nombre, RUC/cédula, dirección, correo (opcional); (2) productos con su precio; (3) asesor, forma de pago y descripción (opcional); (4) previsualización + botón "Generar cotización". La previsualización usa los datos de la empresa escogida. |
@@ -86,44 +85,15 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 - [ ] App de producción automatix.com.ec (**plan en espera**): el código PHP, la base de datos y el hosting los mantiene **otra persona** (no el usuario; confirmado el 2026-12-09). La API del bot (`plan-api-automatix.md`) depende de que esa persona la haga o dé acceso. Falta saber si hay copia de prueba (staging).
 - [ ] Bot de WhatsApp: ¿se paga un plan de Chatwoot Cloud (para tener bandeja de asesores) o se queda con Meta directo? Con Meta directo, ¿quién atiende cuando el cliente escribe `ASESOR`?
 
-## Bot de WhatsApp: por qué no se pudo probar con Chatwoot Cloud (2026-12-08)
-
-- **Qué se hizo:** se creó el Agent Bot **Cotizador** en Chatwoot Cloud (cuenta 201551, Ajustes → Bots), se expuso el servidor local con un túnel de Cloudflare y se asignó el bot a la bandeja **Raume WhatsApp** (+593 98 573 6875).
-- **Qué funcionó:** los mensajes de WhatsApp sí llegaban: Meta → Chatwoot → webhook del bot → el bot los procesaba.
-- **Qué falló:** al responder, la API de Chatwoot devolvía **403 `API access is not enabled for this account`**. El token del bot era válido; lo que estaba bloqueado era la cuenta. Tampoco se pudo pasar la conversación a un asesor, porque eso también usa la API.
-- **Causa:** **Chatwoot Cloud no habilita la API en cuentas sin plan activo.** La cuenta estaba sin plan: Ajustes → Facturación decía "Tu cuenta de facturación está siendo configurada". No es un error del código.
-- **Riesgo que se evitó:** con el bot asignado, las conversaciones nuevas de clientes reales quedaban en "Pendientes" sin respuesta. Por eso el bot se **desconectó** de la bandeja Raume WhatsApp; el bot "Cotizador" sigue creado en Chatwoot pero sin bandeja.
-- **Decisión del usuario:** conectar el bot **directo a la WhatsApp Cloud API de Meta**, sin Chatwoot. Así se probó con éxito el mismo día usando el número de prueba de Meta (+1 555 158 4194), con un webhook solo para ese número. El webhook de la app de Meta "PRUEBA AUTOMATICA" sigue apuntando a Chatwoot para el número de Raume: **no cambiarlo** sin decidirlo.
-- **Para volver a Chatwoot:** activar un plan de pago en Chatwoot Cloud o pedir a su soporte que habilite la API, o instalar Chatwoot en un servidor propio. No hay que cambiar código: el canal Chatwoot sigue en `bot/` y se activa con `CHATWOOT_URL`.
-
 ## Bot de WhatsApp con Chatwoot propio (2026-12-09)
 
-- Prueba completa aprobada: Meta → Chatwoot en Docker (hoy `cotizador_ia\chatwoot_local`) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en [plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md).
+- Prueba completa aprobada: Meta → Chatwoot en Docker (hoy `bots_whatsapp\chatwoot_local`) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en [plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md).
 - **Decisión del usuario:** el bot **no** edita cantidades. Si el cliente se equivoca, escribe *CANCELAR* y empieza una cotización *NUEVA*.
 - **Error esperable (aceptado, no corregir):** si el cliente escribe "cambia el roll-up a 3", el bot **suma** 3 a lo que ya había. En la prueba, 3,5 + 3 dio 6,5 roll-ups y el total salió mal. El cliente lo ve en el resumen antes del *SÍ* y ahí puede cancelar. También se aceptan decimales en cualquier producto (ej. 3,5 roll-ups).
 - **Corregido el 2026-12-09** (con pruebas en `servidor.test.ts`):
   - Cantidad cuando el nombre del producto tiene números: "5 tira led de 5 metros" → 5. Regla: el número escrito antes del producto es la cantidad.
   - *NUEVA* seguida de productos empieza otra cotización con esos productos.
   - *PRODUCTO* en singular (y "ver productos", "lista de productos") muestra la lista.
-
-## App de cotizaciones en producción (automatix.com.ec/cotizaciones), revisada el 2026-12-09
-
-Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. Se revisó con la sesión del usuario, solo leyendo:
-- **4 empresas** (Duocell, Duoprint, Positronics, Tech Led).
-- **API de productos:** `api/buscar.php?tipo=productos&q=` devuelve JSON `id, codigo, nombre, descripcion, precio`. Solo funciona con la sesión del navegador (401 sin ella), devuelve máximo 15 resultados y no dice empresa, unidad ni IVA. No hay búsqueda de clientes (`tipo=clientes` devuelve una lista vacía).
-- **Cotización nueva:** formulario POST multipart a `cotizacion_nueva.php`. El cliente se escribe a mano (nombre, ruc, dirección, teléfono, email). Cada ítem lleva descripción, detalle, cantidad, precio, descuento % y precio especial. También forma de pago, fechas de emisión y validez, IVA, observaciones, términos, fotos y documentos.
-- **Conclusión:** no hay una API que el bot pueda usar sin la contraseña de una persona. Para conectarlos hace falta una API con clave en el sistema PHP. Plan en `plan-api-automatix.md`.
-- **Descartado:** que el bot entre con el usuario y contraseña de una persona y llene el formulario web. Se rompe con cualquier cambio en la página y obliga a guardar una contraseña real.
-- **Diferencias con este proyecto:**
-  - El sistema tiene descuento % y precio especial **por producto**. Aquí el precio especial es sobre el total (app) y el bot no da descuentos.
-  - La numeración la lleva el sistema (`DUO-0088`…); aquí es propia (`DP-000001`, `DP-W-000001`).
-- **Problemas de seguridad vistos de paso** (avisar a quien mantiene el sistema):
-  - La búsqueda de productos mete `p.nombre` en la página con `innerHTML` sin escaparlo (posible XSS).
-  - `q=%%` se pasa al `LIKE` sin escapar.
-  - No se vio un token CSRF en el formulario de cotización.
-- **Credenciales:** el usuario escribió su contraseña de producción en el chat del 2026-12-09. Se le recomendó cambiarla. **Nunca** guardar credenciales en este repo ni en la memoria.
-- **Lista de productos extraída el 2026-12-10**: **92 productos**, todos con código `GD-xxx`, sacados con el buscador del propio formulario. El buscador no dice a qué empresa pertenece cada producto (parece un solo catálogo para las 4 empresas). Faltan los IDs 17, 38, 62–64, 82, 92, 97 y 99–102 (probablemente borrados o inactivos). Las descripciones muy largas de mantenimiento quedaron resumidas.
-- **Al revisar el sistema:** no probar rutas adivinadas (el sistema de permisos lo bloquea como acceso no autorizado). Solo usar lo que la app muestra o lo que diga quien la mantiene.
 
 ## Listas de productos por empresa (2026-12-10)
 
@@ -143,6 +113,7 @@ Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. 
 
 ## Notas para agentes
 
+- Historia (prueba fallida con Chatwoot Cloud, revisión del sistema automatix.com.ec, decisiones superadas) en [MEMORY_historial.md](MEMORY_historial.md). Reglas que siguen valiendo de ahí: **nunca** guardar credenciales en el repo ni en la memoria; en automatix.com.ec no probar rutas adivinadas; el sistema PHP lo mantiene otra persona.
 - `App.tsx` maneja el flujo con estado simple (sin router); al elegir empresa muestra `PantallaCotizacion` (4 cards). Al generar, `PantallaCotizacion` muestra `VistaCotizacionGenerada` (previsualización + botones).
 - **La hoja de la cotización** es un solo componente, `HojaCotizacion` (recibe una `CotizacionLista`; `numero` vacío mientras se edita), usado en la previsualización y en la vista final. El PDF replica ese diseño en `nucleo/src/pdf/generarPdf.ts`. Los textos que comparten (líneas de empresa, cliente, asesor, fechas, pie) salen de `nucleo/src/domain/hoja.ts`: **si cambias uno, cambia el otro**.
 - `LogoEmpresa` recibe `tamano` = alto en px (los logos son horizontales) y `anchoMaximo`.
@@ -150,5 +121,5 @@ Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. 
 - En `pnpm dev`, la primera vez que se genera un PDF Vite puede recargar la página para optimizar `jspdf` (solo en desarrollo).
 - Servidor de desarrollo de la app: `http://localhost:5173` (`cotizador-dev` en `.claude/launch.json`).
 - No usar datos reales de clientes en pruebas, fixtures ni commits.
-- Las carpetas están en `GrupoCave\cotizador_ia\` (`cotizador` = web + bot + núcleo, `soporte_tecnico` = bot de soporte, proyecto aparte, `chatwoot_local` = Chatwoot en Docker para pruebas, con su plan `plan-chatwoot-selfhost.md`).
+- Las carpetas están en `GrupoCave\bots_whatsapp\` (`cotizador` = web + bot + núcleo, `soporte_tecnico` = bot de soporte, proyecto aparte, `chatwoot_local` = Chatwoot en Docker para pruebas, con su plan `plan-chatwoot-selfhost.md`).
 - Al terminar una tarea: marcarla en [PLAN.md](PLAN.md) y anotar aquí cualquier decisión nueva.

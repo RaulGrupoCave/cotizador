@@ -3,7 +3,7 @@
 Dos proyectos **independientes** que atienden por WhatsApp a través de Chatwoot. Están en el mismo repositorio porque son del mismo tema, pero **no comparten código**: un cambio en uno no afecta al otro.
 
 ```
-cotizador_ia/
+bots_whatsapp/
 ├── cotizador/          Cotizador interno: página web + bot para vendedores (v1 lista para desplegar)
 │   ├── web/            Página de cotización (React + Vite)
 │   ├── bot/            Bot de WhatsApp: el vendedor pide la cotización y recibe el PDF

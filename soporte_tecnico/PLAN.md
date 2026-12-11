@@ -327,7 +327,7 @@ Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09
 ## Fase 3 — Bot conectado a Chatwoot local
 
 - [x] Crear `bot/` (pnpm, TypeScript, Vitest), tomando de la v1 el cliente de Chatwoot, la verificación del webhook y el servidor HTTP. Servidor: `pnpm bot:dev` (puerto 3002, `GET /salud`, `POST /webhooks/chatwoot`).
-- [x] Levantar Chatwoot local (`cotizador_ia\chatwoot_local`, `docker compose up -d`).
+- [x] Levantar Chatwoot local (`bots_whatsapp\chatwoot_local`, `docker compose up -d`).
 - [x] Crear el Agent Bot **"Soporte"** y una bandeja de prueba tipo sitio web, **nuevos**; no tocar el bot "Cotizador". Puerto del bot: `3002`. Bot 2 y bandeja "Soporte Web pruebas" (3); el webhook va firmado con el secreto del bot.
 - [x] Recibir mensajes: filtrar eventos, idempotencia con `mensajes_procesados`, cola por conversación.
 - [x] Abrir o recuperar el `caso` de la conversación.

@@ -1,7 +1,7 @@
 # AGENTS.md — Soporte técnico v2 (Grupo Cave)
 
 Lineamientos para cualquier agente (Claude, Codex, Copilot, etc.) o persona que trabaje en esta carpeta.
-Antes de empezar, leer también [PLAN.md](PLAN.md) (qué se hace y en qué orden) y [MEMORY.md](MEMORY.md) (decisiones, supuestos y pendientes).
+Leer siempre [MEMORY.md](MEMORY.md) (decisiones, supuestos y pendientes). [PLAN.md](PLAN.md) (qué se hace y en qué orden, y el diseño de las tablas) se lee cuando la tarea toca una fase del plan, la base de datos o hay que marcar una casilla.
 
 ## 1. Qué es este proyecto
 
@@ -23,7 +23,7 @@ El bot contesta primero; el asesor siempre puede ver y tomar la conversación.
 
 | Pieza | Dónde | Estado |
 |---|---|---|
-| Chatwoot (bandeja de conversaciones y asesores) | Docker. Pruebas: PC local, carpeta `cotizador_ia\chatwoot_local` (en el repo; su `.env` fuera de git). Producción: VPS propio | Local ya instalado (lo usó la v1) |
+| Chatwoot (bandeja de conversaciones y asesores) | Docker. Pruebas: PC local, carpeta `bots_whatsapp\chatwoot_local` (en el repo; su `.env` fuera de git). Producción: VPS propio | Local ya instalado (lo usó la v1) |
 | Bot (servidor del webhook) | `bot/` | Por crear |
 | Base de datos | Supabase (proyecto **ya creado**). Tablas del bot en el esquema `soporte` | Por crear las tablas |
 | Cambios de base de datos | `supabase/migrations/` | Por crear |
@@ -107,7 +107,7 @@ soporte_tecnico/
 - No escribir teléfonos ni textos de clientes en `console.log`.
 
 ### Git
-- Rama principal `main`. El repositorio es la carpeta `cotizador_ia` (contiene también `cotizador/`).
+- Rama principal `main`. El repositorio es la carpeta `bots_whatsapp` (contiene también `cotizador/`).
 - Commits en español, pequeños y descriptivos.
 - No modificar `cotizador/` desde tareas de este proyecto.
 
