@@ -1,0 +1,5 @@
+# Cotizador: página web, bot de WhatsApp y el núcleo que comparten.
+packages:
+  - web
+  - bot
+  - nucleo

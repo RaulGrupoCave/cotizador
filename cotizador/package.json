@@ -1,0 +1,28 @@
+{
+  "name": "cotizador",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "pnpm --filter @cotizador/web dev",
+    "build": "tsc -b && pnpm --filter @cotizador/web build",
+    "preview": "pnpm --filter @cotizador/web preview",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "servidor": "pnpm --filter @cotizador/bot servidor",
+    "servidor:dev": "pnpm --filter @cotizador/bot servidor:dev",
+    "bot:probar": "pnpm --filter @cotizador/bot probar",
+    "bot:conectar-meta": "pnpm --filter @cotizador/bot conectar-meta"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^26.6.6",
+    "eslint": "^10.15.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.14.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^5.1.2"
+  }
+}

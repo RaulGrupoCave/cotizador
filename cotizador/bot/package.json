@@ -1,0 +1,17 @@
+{
+  "name": "@cotizador/bot",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Bot de WhatsApp para que los vendedores pidan cotizaciones en PDF (Meta directo o Chatwoot).",
+  "scripts": {
+    "servidor": "tsx index.ts",
+    "servidor:dev": "tsx watch index.ts",
+    "probar": "tsx probar.ts",
+    "conectar-meta": "tsx conectar-webhook-meta.ts"
+  },
+  "dependencies": {
+    "@cotizador/nucleo": "workspace:*",
+    "tsx": "^4.23.15"
+  }
+}

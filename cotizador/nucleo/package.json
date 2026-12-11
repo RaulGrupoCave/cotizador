@@ -1,0 +1,14 @@
+{
+  "name": "@cotizador/nucleo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Código que comparten la página web y el bot: empresas, listas de precios, cálculos, validaciones y plantilla del PDF.",
+  "exports": {
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9"
+  }
+}
