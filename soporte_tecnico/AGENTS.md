@@ -23,7 +23,7 @@ El bot contesta primero; el asesor siempre puede ver y tomar la conversación.
 
 | Pieza | Dónde | Estado |
 |---|---|---|
-| Chatwoot (bandeja de conversaciones y asesores) | Docker. Pruebas: PC local, carpeta `GrupoCave\chatwoot-local` (**fuera del repo**). Producción: VPS propio | Local ya instalado (lo usó la v1) |
+| Chatwoot (bandeja de conversaciones y asesores) | Docker. Pruebas: PC local, carpeta `cotizador_ia\chatwoot_local` (en el repo; su `.env` fuera de git). Producción: VPS propio | Local ya instalado (lo usó la v1) |
 | Bot (servidor del webhook) | `bot/` | Por crear |
 | Base de datos | Supabase (proyecto **ya creado**). Tablas del bot en el esquema `soporte` | Por crear las tablas |
 | Cambios de base de datos | `supabase/migrations/` | Por crear |
@@ -115,4 +115,4 @@ soporte_tecnico/
 
 - [PLAN.md](PLAN.md): fases, tareas, criterios de aceptación y **diseño de las tablas**. Actualizar las casillas al completar tareas.
 - [MEMORY.md](MEMORY.md): decisiones, supuestos y pendientes por confirmar. Agregar ahí toda decisión nueva.
-- [../cotizador/plan-chatwoot-selfhost.md](../cotizador/plan-chatwoot-selfhost.md): cómo se instaló y probó Chatwoot en la PC (sirve de guía, no editar desde aquí).
+- [../chatwoot_local/plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md): cómo se instaló y probó Chatwoot en la PC (sirve de guía, no editar desde aquí).

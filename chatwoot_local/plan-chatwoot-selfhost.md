@@ -1,8 +1,8 @@
 # Plan: probar el bot con Chatwoot instalado en la PC (self-hosted)
 
-Plan de trabajo para probar el bot de cotizaciones (`bot/`) con un **Chatwoot propio, gratis**, instalado con Docker en la PC de desarrollo. Marcar `[x]` al completar cada paso.
+Plan de trabajo para probar el bot de cotizaciones (`cotizador/bot/`) con un **Chatwoot propio, gratis**, instalado con Docker en la PC de desarrollo. Marcar `[x]` al completar cada paso.
 
-Contexto: en Chatwoot Cloud el bot recibía mensajes, pero no podía responder porque la cuenta no tiene plan y la API devuelve **403 `API access is not enabled for this account`** (detalle en [MEMORY.md](MEMORY.md)). En un Chatwoot instalado por nosotros la API no tiene esa restricción.
+Contexto: en Chatwoot Cloud el bot recibía mensajes, pero no podía responder porque la cuenta no tiene plan y la API devuelve **403 `API access is not enabled for this account`** (detalle en [MEMORY.md](../cotizador/MEMORY.md)). En un Chatwoot instalado por nosotros la API no tiene esa restricción.
 
 ## Objetivo
 
@@ -47,7 +47,7 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
 ## Paso 1: Levantar Chatwoot en Docker
 
 - [x] Abrir Docker Desktop y comprobar que `docker info` responde.
-- [x] Crear una carpeta **fuera del repo**: `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`.
+- [x] Crear una carpeta **fuera del repo**: `C:\Users\Personal\Documents\Trabajo\GrupoCave\chatwoot-local\`. *(2026-12-11: ahora es `cotizador_ia\chatwoot_local\`, dentro del repo; el `.env` sigue fuera de git.)*
 - [x] Crear el `docker-compose.yml` a partir del oficial de Chatwoot, con estos servicios:
   - `rails` (`chatwoot/chatwoot:latest`), publicado solo en `127.0.0.1:3000`.
   - `sidekiq`: misma imagen, procesa los trabajos en segundo plano (envío a WhatsApp, webhooks).
@@ -72,13 +72,13 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
 - [x] En Chatwoot: Ajustes → Bots (o Super Admin → Agent Bots) → crear **"Cotizador"** con el webhook
   `http://host.docker.internal:3001/webhooks/chatwoot/<CLAVE_RUTA_WEBHOOK>`.
 - [x] Copiar el token de acceso del bot. (Bot creado con `rails runner` en el contenedor: cuenta 3, Agent Bot id 1.)
-- [x] En `bot/.env` del worktree:
+- [x] En `cotizador/bot/.env` del worktree:
   - `CHATWOOT_URL=http://localhost:3000`
   - `CHATWOOT_ACCOUNT_ID=<id de la URL /app/accounts/<id>>`
   - `CHATWOOT_BOT_TOKEN=<token>`
   - `CLAVE_RUTA_WEBHOOK=<clave>`
   - Dejar los datos de WhatsApp directo como están (los dos canales pueden estar activos a la vez).
-- [x] Arrancar el bot (`pnpm servidor:dev`) y comprobar `GET http://localhost:3001/salud`.
+- [x] Arrancar el bot (`pnpm servidor:dev` desde `cotizador/`) y comprobar `GET http://localhost:3001/salud`.
 
 **Riesgo (pasó, 2026-12-09):** Chatwoot bloquea webhooks hacia direcciones internas (protección SSRF): `Hostname 'host.docker.internal' has no public ip addresses`. Se resolvió así, sin túnel para el bot:
 - `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` en el `.env` de Chatwoot (decisión del usuario: solo pruebas locales).
@@ -112,9 +112,9 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
   - El número (+1 555 158 4194).
   - El Phone number ID.
   - El ID de la cuenta de WhatsApp Business (WABA).
-  - El token de Meta (los mismos datos que ya usa `bot/.env`).
+  - El token de Meta (los mismos datos que ya usa `cotizador/bot/.env`).
 - [x] Anotar la URL del webhook y el token de verificación que muestra Chatwoot. La URL tiene la forma `<FRONTEND_URL>/webhooks/whatsapp/+15551584194`.
-- [x] Antes: conseguir un token de Meta **que no venza** (usuario del sistema). El token temporal de `bot/.env` venció el 2026-12-08 a las 14:00 PST.
+- [x] Antes: conseguir un token de Meta **que no venza** (usuario del sistema). El token temporal de `cotizador/bot/.env` venció el 2026-12-08 a las 14:00 PST.
 - [x] Apuntar el webhook **solo de ese número** (override por número) a Chatwoot:
   - **Chatwoot lo hace solo** al crear la bandeja (revisado el 2026-12-09 en `Channel::Whatsapp#setup_webhooks`). Suscribe la app al WABA y pone el override del número en `<FRONTEND_URL>/webhooks/whatsapp/+15551584194`. Ya no hace falta cambiar `conectar-webhook-meta.ts` ni hacerlo a mano.
   - Por eso `FRONTEND_URL` ya tiene que ser la URL del túnel (paso 4) al crear la bandeja: Meta verifica la URL. Si falla, Chatwoot solo lo anota en el log y pide reautorizar.
@@ -141,10 +141,10 @@ Celular (WhatsApp) ──► Meta Cloud API ──► túnel Cloudflare ──�
   - **a)** Volver al canal directo: el webhook del número de prueba apunta otra vez al bot (`pnpm bot:conectar-meta <url>`).
   - **b)** Dejar el número de prueba en Chatwoot propio.
 - [ ] Apagar Chatwoot cuando no se use (`docker compose stop`) para liberar RAM.
-- [ ] Anotar en [MEMORY.md](MEMORY.md) el resultado y las decisiones (con fecha). Si cambió algo del bot, actualizar `bot/README.md`.
+- [ ] Anotar en [MEMORY.md](../cotizador/MEMORY.md) el resultado y las decisiones (con fecha). Si cambió algo del bot, actualizar `cotizador/bot/README.md`.
 
 ## Después (fuera de esta prueba)
 
-- **Servidor siempre encendido:** pasar el mismo `docker-compose` a **Oracle Cloud Always Free** (ARM, hasta 24 GB de RAM), con un dominio propio y HTTPS (Caddy o túnel con nombre). También desplegar ahí el bot (`bot/Dockerfile`).
+- **Servidor siempre encendido:** pasar el mismo `docker-compose` a **Oracle Cloud Always Free** (ARM, hasta 24 GB de RAM), con un dominio propio y HTTPS (Caddy o túnel con nombre). También desplegar ahí el bot (`cotizador/bot/Dockerfile`).
 - **Número real de Raume:** pasarlo a Chatwoot propio solo cuando la prueba esté aprobada y el negocio lo decida (pendiente en MEMORY.md). Implica mover su bandeja desde Chatwoot Cloud.
 - **Respaldos:** volumen de Postgres de Chatwoot y volumen `cotizador-datos` del bot.

@@ -1,0 +1,68 @@
+# Chatwoot self-hosted para pruebas de los bots (cotizador y soporte técnico). Ver README.md y plan-chatwoot-selfhost.md.
+# Basado en el docker-compose.production.yaml oficial de Chatwoot.
+# Solo Rails se publica, y solo en 127.0.0.1. Postgres y Redis quedan dentro de la red de Docker.
+
+# El nombre del proyecto NO cambia aunque la carpeta se llame chatwoot_local: los volúmenes con los datos
+# (bandejas, bots, conversaciones) se llaman chatwoot-local_postgres_data, etc. Cambiarlo dejaría Chatwoot vacío.
+name: chatwoot-local
+
+x-base: &base
+  image: chatwoot/chatwoot:latest
+  env_file: .env
+  volumes:
+    - storage_data:/app/storage
+  # Solo IPv4: con host-gateway también entra una IPv6 que no responde y los webhooks al bot fallan.
+  # 192.168.65.254 es la dirección de la PC vista desde Docker Desktop.
+  extra_hosts:
+    - "host.docker.internal:192.168.65.254"
+
+services:
+  rails:
+    <<: *base
+    depends_on:
+      - postgres
+      - redis
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      - NODE_ENV=production
+      - RAILS_ENV=production
+      - INSTALLATION_ENV=docker
+    entrypoint: docker/entrypoints/rails.sh
+    command: ["bundle", "exec", "rails", "s", "-p", "3000", "-b", "0.0.0.0"]
+    restart: unless-stopped
+
+  sidekiq:
+    <<: *base
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      - NODE_ENV=production
+      - RAILS_ENV=production
+      - INSTALLATION_ENV=docker
+    command: ["bundle", "exec", "sidekiq", "-C", "config/sidekiq.yml"]
+    restart: unless-stopped
+
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    environment:
+      - POSTGRES_DB=chatwoot
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    command: ["sh", "-c", "redis-server --requirepass \"$$REDIS_PASSWORD\""]
+    env_file: .env
+    volumes:
+      - redis_data:/data
+
+volumes:
+  storage_data:
+  postgres_data:
+  redis_data:

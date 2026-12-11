@@ -98,7 +98,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. **Agregar aquí** cada
 
 ## Bot de WhatsApp con Chatwoot propio (2026-12-09)
 
-- Prueba completa aprobada: Meta → Chatwoot en Docker (`GrupoCave\chatwoot-local`, fuera del repo) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en `plan-chatwoot-selfhost.md`.
+- Prueba completa aprobada: Meta → Chatwoot en Docker (hoy `cotizador_ia\chatwoot_local`) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en [plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md).
 - **Decisión del usuario:** el bot **no** edita cantidades. Si el cliente se equivoca, escribe *CANCELAR* y empieza una cotización *NUEVA*.
 - **Error esperable (aceptado, no corregir):** si el cliente escribe "cambia el roll-up a 3", el bot **suma** 3 a lo que ya había. En la prueba, 3,5 + 3 dio 6,5 roll-ups y el total salió mal. El cliente lo ve en el resumen antes del *SÍ* y ahí puede cancelar. También se aceptan decimales en cualquier producto (ej. 3,5 roll-ups).
 - **Corregido el 2026-12-09** (con pruebas en `servidor.test.ts`):
@@ -150,5 +150,5 @@ Sistema PHP aparte (no es este repo) que ya usa el grupo, con productos reales. 
 - En `pnpm dev`, la primera vez que se genera un PDF Vite puede recargar la página para optimizar `jspdf` (solo en desarrollo).
 - Servidor de desarrollo de la app: `http://localhost:5173` (`cotizador-dev` en `.claude/launch.json`).
 - No usar datos reales de clientes en pruebas, fixtures ni commits.
-- Las carpetas están en `GrupoCave\cotizador_ia\` (`cotizador` = web + bot + núcleo, `soporte_tecnico` = bot de soporte, proyecto aparte, `chatwoot-local` = Chatwoot en Docker).
+- Las carpetas están en `GrupoCave\cotizador_ia\` (`cotizador` = web + bot + núcleo, `soporte_tecnico` = bot de soporte, proyecto aparte, `chatwoot_local` = Chatwoot en Docker para pruebas, con su plan `plan-chatwoot-selfhost.md`).
 - Al terminar una tarea: marcarla en [PLAN.md](PLAN.md) y anotar aquí cualquier decisión nueva.

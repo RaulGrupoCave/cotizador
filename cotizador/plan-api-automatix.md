@@ -161,4 +161,4 @@ Vistos al revisar la app el 2026-12-09; no dependen de la API pero conviene hace
 ## Después (fuera de este plan)
 
 - La PWA de este repo podría usar la misma API para tener productos reales y numeración compartida (hoy es por dispositivo, ver MEMORY.md).
-- Bot y Chatwoot en un servidor siempre encendido (ver "Después" en [plan-chatwoot-selfhost.md](plan-chatwoot-selfhost.md)).
+- Bot y Chatwoot en un servidor siempre encendido (ver "Después" en [plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md)).
