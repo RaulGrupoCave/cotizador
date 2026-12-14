@@ -342,16 +342,19 @@ Las 4 migraciones y el seed real **ya están aplicados en Supabase** (2026-12-09
 - [x] Probado en el widget contra una copia local de la base: el bot da el paso 1 y `ASESOR` deja la conversación en "Abiertas" con la nota.
 - [x] Probar desde el teléfono por WhatsApp (lo hizo el usuario, 2026-12-09): 7 conversaciones, los 5 artículos. El bot encontró el artículo correcto o preguntó entre dos en todas; dejó ver 2 fallas (ver MEMORY.md). La bandeja "Cotizador bot pruebas" sigue usando el bot "Soporte"; al terminar las pruebas hay que devolverla a "Cotizador" (comando en MEMORY.md).
 - [x] Arreglos tras la prueba por WhatsApp (2026-12-09): el caso solo se cierra con una confirmación clara de que se resolvió; los datos para el asesor se piden en un solo mensaje y la siguiente respuesta pasa la conversación al asesor; un problema escrito en vez de los datos no se guarda como dato; `PAN-003` ya no repite la solución. Probado con `pnpm test` (113 pruebas) y con el simulador contra Supabase real.
+- [x] Paso más rápido al asesor (2026-12-14): primero se pasa la conversación y después se piden los datos; la nota lleva todo lo que dijo el cliente; el saludo pregunta una sola cosa; horario de 9:00 a 17:00. Probado con `pnpm test` y con el simulador.
+- [x] Enviar `supabase/seed/07_paso_al_asesor_y_horario.sql` y reiniciar el bot.
 - [x] Correr el bot contra Supabase real. Confirmado el 2026-12-14 con un mensaje por el chat web: el bot respondió y el caso y la consulta quedaron en Supabase.
 
 **Listo cuando:** en el widget de prueba, un problema con artículo se resuelve con el bot, y uno sin artículo llega a "Abiertas" con la nota para el asesor.
 
 ## Fase 4 — Motor de respuesta
 
-Cómo decide el bot qué artículo aplica y cómo redacta. **Decisión pendiente** (ver MEMORY.md). Las tablas sirven para cualquier opción.
+Cómo decide el bot qué artículo aplica y cómo redacta. **Decidido el 2026-12-14** (ver MEMORY.md). Las tablas sirven para cualquier opción.
 
-- [ ] Definir la interfaz en `bot/src/motor/` (entra: mensaje + caso; sale: responder, preguntar o escalar).
-- [ ] Implementar el motor elegido.
+- [x] Definir la interfaz en `bot/src/motor/`: `Motor` (búsqueda) e `Interprete` (IA, opcional). El flujo decide si responde, pregunta o escala.
+- [x] Implementar el motor elegido: IA que interpreta, con la búsqueda de respaldo. Las revisiones van juntas en un mensaje. (2026-12-14)
+- [x] Elegir modelo: Haiku 5.5, medido con `pnpm ia:probar` (29 de 29 con mensajes inventados). (2026-12-14)
 - [ ] Juego de pruebas: 30–50 mensajes reales (sin datos personales) con el artículo esperado. Medir aciertos antes de salir a clientes.
 
 **Listo cuando:** el motor acierta el artículo en el porcentaje acordado y escala cuando no debe responder.

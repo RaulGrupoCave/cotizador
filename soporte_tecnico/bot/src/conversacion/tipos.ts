@@ -7,26 +7,34 @@ export type Motivo = 'cliente_lo_pidio' | 'sin_articulo' | 'no_funciono' | 'requ
 export type Resultado = 'respondida' | 'aclaracion' | 'sin_respuesta' | 'escalada'
 
 // Qué respuesta del cliente espera el bot.
-export type Esperando = 'problema' | 'aclaracion' | 'menu' | 'verificacion' | 'datos'
+export type Esperando = 'problema' | 'aclaracion' | 'menu' | 'verificacion'
+
+// Un mensaje del cliente, guardado para la nota del asesor.
+export interface MensajeGuardado {
+  texto: string
+  adjuntos?: number
+}
 
 // Lo que se guarda en casos.datos.
 export interface DatosCaso {
   esperando?: Esperando
-  // Lo primero que contó el cliente sobre su problema (va en la nota para el asesor).
-  problema?: string
+  // Todo lo que dijo el cliente (va en la nota para el asesor).
+  mensajes?: MensajeGuardado[]
+  // Lo último que escribió el bot: sin eso no se entiende un "sí" o un "no".
+  ultimo_bot?: string
+  // Pasos del artículo que el cliente dice que ya hizo o descartó.
+  hechos?: number[]
+  // El bot ya le recordó una vez los pasos que le faltaban.
+  insistido?: boolean
+  molesto?: boolean
   // El bot ya envió el saludo de este caso (siempre es su primera respuesta).
   saludado?: boolean
-  // Lo que escribió el cliente antes del saludo, si ya contaba un problema: se busca con eso
-  // cuando llega su siguiente mensaje.
-  primer_mensaje?: string
   // Artículos o categorías que se le ofrecieron con número.
   opciones?: string[]
   categorias?: string[]
-  // Datos que se le pidieron al cliente antes de escalar (codigo_pantalla, ciudad…), y por qué se escala.
+  // Datos que se le pidieron al cliente al pasarlo al asesor (codigo_pantalla, ciudad…).
+  // La respuesta ya no la recibe el bot: la ve el asesor en la conversación.
   pedir?: string[]
-  motivo_pendiente?: Motivo
-  // Lo que respondió el cliente cuando se le pidieron esos datos, tal como lo escribió.
-  respuesta_datos?: string
   // Consulta con la que se eligió el artículo (para marcar si le sirvió).
   consulta_id?: string
   aviso_enviado?: boolean
@@ -71,6 +79,12 @@ export interface Articulo {
   pasos: Paso[]
 }
 
+// Un artículo publicado con lo necesario para reconocer el problema.
+export interface ArticuloCompleto extends Articulo {
+  problema: string
+  cuandoAplica: string | null
+}
+
 export interface Candidato {
   articuloId: string
   codigo: string
@@ -107,6 +121,7 @@ export interface Configuracion {
 
 export interface Textos {
   mensaje_saludo: string
+  frase_saludo: string
   mensaje_no_entendi: string
   mensaje_escalamiento: string
   mensaje_fuera_de_horario: string
@@ -120,6 +135,10 @@ export interface Textos {
   pregunta_resuelto: string
   frase_entendido: string
   frase_siguiente_paso: string
+  frase_revisar: string
+  frase_al_terminar: string
+  frase_te_falta: string
+  mensaje_espera: string
 }
 
 // Un mensaje del cliente, ya sin los detalles de Chatwoot.
@@ -146,6 +165,7 @@ export interface NuevaConsulta {
 // Lectura de la base de conocimiento (solo artículos publicados).
 export interface Conocimiento {
   articulo(id: string): Promise<Articulo | null>
+  articulosPublicados(): Promise<ArticuloCompleto[]>
   buscar(texto: string): Promise<Candidato[]>
   categoriasMenu(): Promise<Categoria[]>
   articulosDeCategoria(categoriaId: string): Promise<Candidato[]>

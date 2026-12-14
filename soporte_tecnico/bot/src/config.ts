@@ -65,6 +65,12 @@ export function leerConfigChatwoot(): ConfigChatwoot {
   }
 }
 
+// Opcional: sin ANTHROPIC_API_KEY el bot funciona solo con la búsqueda.
+export function leerConfigIA(): { clave: string; modelo: string } | null {
+  const clave = opcional('ANTHROPIC_API_KEY')
+  return clave ? { clave, modelo: opcional('MODELO_IA') ?? 'claude-haiku-5-5' } : null
+}
+
 export function leerConfigBot(): ConfigBot {
   const puerto = Number(opcional('PUERTO') ?? 3002)
   if (!Number.isInteger(puerto) || puerto <= 0) throw new ErrorDeConfiguracion('PUERTO no es un número válido.')

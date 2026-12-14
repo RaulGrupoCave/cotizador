@@ -85,7 +85,7 @@ soporte_tecnico/
 - El bot **solo responde con artículos en estado `publicado`**. Si no hay artículo que aplique, no inventa: pasa a un asesor.
 - Los textos de solución viven en la base de datos, **no en el código**. En el código solo van textos de sistema (saludo, error), y esos se leen de `soporte.configuracion`.
 - **Seguridad física**: el bot nunca indica abrir equipos, tocar cableado eléctrico ni subir a estructuras. Lo máximo es apagar/encender, revisar que un cable esté conectado y revisar internet. Lo demás es `nivel = 'asesor'` o `'tecnico_en_sitio'` y se escala.
-- Mensajes cortos, pensados para chat en celular: un paso a la vez y preguntar si funcionó. Sin tablas ni formato complejo.
+- Mensajes cortos, pensados para chat en celular. Las revisiones de un artículo van **todas juntas en un mensaje numerado** y al final se pregunta si funcionó. Sin tablas ni formato complejo.
 - Cada consulta se registra en `soporte.consultas`, también las que no tuvieron respuesta. De ahí salen los artículos nuevos.
 
 ### Chatwoot
@@ -98,6 +98,8 @@ soporte_tecnico/
 
 ### Motor de respuesta
 - La forma de elegir la respuesta (reglas, IA o ambas) va detrás de **una sola interfaz** en `bot/src/motor/`. El resto del bot no sabe cuál se usa.
+- La IA (`motor/ia.ts`) solo **interpreta**: devuelve datos fijos y una frase corta de reconocimiento, que se revisa en código. Qué hacer lo decide `conversacion/flujo.ts`, y las soluciones salen solo de los artículos. Si falta la clave o la IA falla, el bot sigue con la búsqueda.
+- Al cambiar las instrucciones de la IA o un artículo, correr `pnpm ia:probar` (gasta saldo de la API).
 - Cualquier motor cumple las reglas de "Contenido y respuestas del bot". Ninguno responde fuera de la base de conocimiento.
 
 ### Datos personales y secretos

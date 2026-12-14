@@ -4,6 +4,7 @@ import { crearMotorBusqueda } from '../motor/busqueda.ts'
 import { armarConfiguracion } from './configuracion.ts'
 import { atenderCambioDeEstado, atenderMensaje, avisoQueAplica, type Dependencias } from './flujo.ts'
 import { limpiar } from './interpretar.ts'
+import type { Lectura, Situacion } from '../motor/motor.ts'
 import type { Articulo, Aviso, Candidato, Conocimiento, Mensajero } from './tipos.ts'
 
 // Artículos inventados para las pruebas.
@@ -64,6 +65,9 @@ function crearConocimientoFalso(avisos: Aviso[] = []): Conocimiento {
   return {
     async articulo(id) {
       return ARTICULOS.find((a) => a.id === id) ?? null
+    },
+    async articulosPublicados() {
+      return ARTICULOS.map((a) => ({ ...a, problema: a.titulo, cuandoAplica: null }))
     },
     async buscar(texto) {
       const t = limpiar(texto)
@@ -148,14 +152,13 @@ beforeEach(async () => {
 })
 
 describe('artículo con pasos', () => {
-  it('envía los pasos uno por uno y cierra si funciona', async () => {
+  it('envía todas las revisiones juntas y cierra si funciona', async () => {
     const primero = await cliente('la pantalla está en negro')
-    expect(textos(primero)).toEqual(['Entiendo. Suele ser la energía.\n\nRevisa que esté enchufada.\n\n¿Ya se ve la imagen?'])
+    expect(textos(primero)).toEqual([
+      'Entiendo. Suele ser la energía.\n\nRevisa esto, por favor:\n\n1. Revisa que esté enchufada.\n2. Apágala y enciéndela.\n\nCuando termines, cuéntame cómo te fue. ¿Ya se ve la imagen?',
+    ])
     expect(caso().estado).toBe('bot')
-    expect(caso().pasoActual).toBe(1)
-
-    const segundo = await cliente('no, sigue igual')
-    expect(textos(segundo)[0]).toBe('Probemos otra cosa. Apágala y enciéndela.\n\n¿Te funcionó?')
+    expect(caso().pasoActual).toBe(2)
 
     const final = await cliente('sí, ya se ve')
     expect(textos(final)[0]).toContain('ya quedó')
@@ -166,24 +169,27 @@ describe('artículo con pasos', () => {
     expect(registro.consultas[0]).toMatchObject({ resultado: 'respondida', articuloId: 'a-negro', util: true, motor: 'busqueda' })
   })
 
-  it('si ningún paso funciona, pide los datos del artículo y escala con resumen', async () => {
+  it('un caso que iba paso por paso recibe juntos los que faltan', async () => {
     await cliente('pantalla en negro')
-    await cliente('no')
-    const pedido = await cliente('no')
-    expect(textos(pedido)).toHaveLength(1)
-    expect(textos(pedido)[0]).toContain('en un solo mensaje')
-    expect(textos(pedido)[0]).toContain('• El código de tu pantalla')
-    expect(textos(pedido)[0]).toContain('• La ciudad donde está la pantalla')
+    caso().pasoActual = 1
+    const salida = await cliente('no, sigue igual')
+    expect(textos(salida)[0]).toBe('Probemos otra cosa.\n\nApágala y enciéndela.\n\n¿Ya se ve la imagen?')
     expect(caso().estado).toBe('bot')
+  })
 
-    const escalado = await cliente('PAN-123, en Quito')
-    expect(textos(escalado)[0]).toContain('te paso con un asesor')
+  it('si ninguna revisión funciona, pasa al asesor de inmediato y pide los datos en el mismo mensaje', async () => {
+    await cliente('pantalla en negro')
+    const escalado = await cliente('no, ya revisé todo')
+    expect(textos(escalado)).toHaveLength(1)
+    expect(textos(escalado)[0]).toMatch(/^Ya le pasé tu caso a un asesor/)
+    expect(textos(escalado)[0]).toContain('• El código de tu pantalla')
+    expect(textos(escalado)[0]).toContain('• La ciudad donde está la pantalla')
     const nota = escalado.find((s) => s.tipo === 'nota')!.texto
     expect(nota).toContain('Los pasos del bot no resolvieron')
     expect(nota).toContain('EJ-001')
-    expect(nota).toContain('Pasos probados: 2 de 2.')
-    expect(nota).toContain('Datos pedidos (código de pantalla, ciudad): PAN-123, en Quito')
-    expect(nota).toContain('"pantalla en negro"')
+    expect(nota).toContain('• Revisa que esté enchufada → el bot se lo pidió')
+    expect(nota).toContain('• "pantalla en negro"\n• "no, ya revisé todo"')
+    expect(nota).toContain('Se le pidió: código de pantalla, ciudad.')
     expect(escalado.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
     expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'no_funciono' })
     expect(registro.consultas[0]!.util).toBe(false)
@@ -201,7 +207,8 @@ describe('artículo con pasos', () => {
     await cliente('pantalla en negro')
     expect(textos(await cliente('mmm'))[0]).toBe('No me quedó claro. ¿Ya se ve la imagen?')
     const segunda = await cliente('qué?')
-    expect(textos(segunda)[0]).toContain('en un solo mensaje')
+    expect(textos(segunda)[0]).toContain('Ya le pasé tu caso a un asesor')
+    expect(caso().estado).toBe('escalado')
   })
 
   // De la prueba por WhatsApp: "Si esta conectado" cerró el caso sin que el problema se resolviera.
@@ -210,7 +217,6 @@ describe('artículo con pasos', () => {
     const salida = await cliente('Si esta enchufada')
     expect(textos(salida)).toEqual(['No me quedó claro. ¿Ya se ve la imagen?'])
     expect(caso().estado).toBe('bot')
-    expect(caso().pasoActual).toBe(1)
 
     const final = await cliente('Si se ve')
     expect(textos(final)[0]).toContain('ya quedó')
@@ -249,54 +255,54 @@ describe('pasar a un asesor', () => {
     expect(registro.consultas.at(-1)).toMatchObject({ resultado: 'escalada', motor: 'palabra_clave' })
   })
 
-  it('un artículo de nivel asesor da la respuesta corta, pide los datos y escala', async () => {
+  it('un artículo de nivel asesor da la respuesta corta, escala y pide los datos', async () => {
     const salida = await cliente('me sale licencia caducada')
     expect(textos(salida)).toEqual([
       'La licencia venció. Eso lo revisa un asesor.',
       expect.stringContaining('• El usuario con el que entras a la plataforma'),
     ])
     expect(registro.consultas[0]).toMatchObject({ resultado: 'escalada', articuloId: 'a-licencia' })
-    const final = await cliente('usuario123')
-    expect(final.find((s) => s.tipo === 'nota')!.texto).toContain('Datos pedidos (usuario de la plataforma): usuario123')
+    expect(salida.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
     expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'requiere_persona' })
   })
 
-  // De la prueba por WhatsApp: otro problema quedó guardado como "Código de pantalla".
-  it('si en vez de los datos cuenta otro problema, lo anota como problema y escala igual', async () => {
-    await cliente('me sale licencia caducada')
-    const salida = await cliente('la pantalla está en negro')
-    expect(textos(salida)).toEqual([expect.stringContaining('te paso con un asesor')])
+  it('no pide una foto si el cliente ya envió un archivo', async () => {
+    const negro = { ...ARTICULOS[0]!, datosAPedir: ['ciudad', 'foto'] }
+    deps.conocimiento.articulo = async () => negro
+    await cliente('pantalla en negro', 1)
+    const salida = await cliente('no')
+    expect(textos(salida)[0]).toContain('• La ciudad')
+    expect(textos(salida)[0]).not.toContain('foto')
+    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('• "pantalla en negro" (envió un archivo)')
+  })
+
+  it('un mensaje escrito mientras se pasaba al asesor no vuelve a empezar el caso', async () => {
+    await cliente('ASESOR')
+    expect(await cliente('por favor')).toEqual([])
+    expect(registro.casos.map((c) => c.estado)).toEqual(['escalado'])
+  })
+
+  it('fuera de horario dice cuándo atienden', async () => {
+    const config = await deps.conocimiento.configuracion()
+    deps.conocimiento.configuracion = async () => ({
+      ...config,
+      horario: { zona: 'America/Guayaquil', dias: { mie: ['09:00', '17:00'] } },
+    })
+    ahora = new Date('2026-12-09T22:00:00Z') // miércoles, 17:00 en Ecuador
+    expect(textos(await cliente('ASESOR'))[0]).toContain('de 9 de la mañana a 5 de la tarde')
+  })
+
+  // La conversación que mostró que el bot tardaba en pasar al asesor (2026-12-14).
+  it('la nota lleva todo lo que el cliente ya dijo', async () => {
+    preparar()
+    await cliente('Tengo un problema con mi pantalla')
+    await cliente('La pantalla se quedó en negro')
+    await cliente('Ya revise los 3 y estan bien')
+    const salida = await cliente('No')
     const nota = salida.find((s) => s.tipo === 'nota')!.texto
-    expect(nota).toContain('Lo que escribió el cliente: "me sale licencia caducada / la pantalla está en negro"')
-    expect(nota).toContain('Datos pedidos, sin respuesta: usuario de la plataforma.')
-    expect(salida.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
-    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'requiere_persona', articuloId: 'a-licencia' })
-  })
-
-  // En la búsqueda real "la pantalla está en la av. Amazonas" saca 0.75 con "La pantalla está en negro".
-  it('una respuesta que se parece poco a un artículo se guarda como dato', async () => {
-    await cliente('me sale licencia caducada')
-    const salida = await cliente('está donde no hay nada cerca') // "nada" saca 0.81
-    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain(
-      'Datos pedidos (usuario de la plataforma): está donde no hay nada cerca',
-    )
-  })
-
-  it('una foto como respuesta a los datos también escala', async () => {
-    await cliente('me sale licencia caducada')
-    const salida = await cliente('', 1)
-    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain(
-      'Datos pedidos (usuario de la plataforma): Envió un archivo en la conversación',
-    )
+    expect(nota).toContain('• "Tengo un problema con mi pantalla"')
+    expect(nota).toContain('• "Ya revise los 3 y estan bien"')
     expect(caso().estado).toBe('escalado')
-  })
-
-  it('ASESOR mientras se esperan los datos escala sin volver a pedirlos', async () => {
-    await cliente('me sale licencia caducada')
-    const salida = await cliente('asesor')
-    expect(textos(salida)).toEqual([expect.stringContaining('te paso con un asesor')])
-    expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('Datos pedidos, sin respuesta')
-    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'cliente_lo_pidio' })
   })
 
   it('sin artículo responde "no entendí" y al segundo intento escala', async () => {
@@ -319,6 +325,125 @@ describe('pasar a un asesor', () => {
     expect(salida.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
     expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'error_bot' })
     expect(errores[0]).toContain('sin conexión')
+  })
+})
+
+describe('con IA', () => {
+  // IA simulada: cada prueba dice qué entiende de cada mensaje.
+  let situaciones: Situacion[]
+  function entiende(lecturas: Record<string, Partial<Lectura> | null>) {
+    situaciones = []
+    deps.interprete = {
+      nombre: 'ia:prueba',
+      async leer(situacion) {
+        situaciones.push(situacion)
+        const lectura = lecturas[situacion.mensajes.at(-1)!.texto]
+        if (!lectura) return null
+        return { intencion: 'no_claro', articuloIds: [], pasosHechos: [], molesto: false, acuse: '', ...lectura }
+      },
+    }
+  }
+  const NEGRO: Partial<Lectura> = { intencion: 'cuenta_problema', articuloIds: ['a-negro'], acuse: 'Entiendo, se quedó en negro.' }
+
+  it('"ya revisé todo" pasa al asesor de una vez, sin repetir la pregunta', async () => {
+    entiende({
+      'Se quedó en negro': NEGRO,
+      'Ya revise los 3 y estan bien': { intencion: 'sigue_igual', articuloIds: ['a-negro'], pasosHechos: [1, 2], acuse: 'Gracias por revisar todo.' },
+    })
+    expect(textos(await cliente('Se quedó en negro'))[0]).toMatch(/^Entiendo, se quedó en negro\. Suele ser la energía\./)
+    const salida = await cliente('Ya revise los 3 y estan bien')
+    expect(textos(salida)).toEqual([expect.stringMatching(/^Gracias por revisar todo\. Ya le pasé tu caso a un asesor/)])
+    const nota = salida.find((s) => s.tipo === 'nota')!.texto
+    expect(nota).toContain('• Apágala y enciéndela → el cliente dice que ya lo revisó')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'no_funciono' })
+    expect(registro.consultas[0]).toMatchObject({ motor: 'ia:prueba', util: false })
+    // Para entender la respuesta, la IA recibe lo último que dijo el bot y el artículo en curso.
+    expect(situaciones[1]).toMatchObject({ codigoEnCurso: 'EJ-001', ultimoDelBot: expect.stringContaining('1. Revisa') })
+  })
+
+  it('si le faltó una revisión se la recuerda una sola vez', async () => {
+    entiende({
+      negro: NEGRO,
+      'el enchufe está bien': { intencion: 'sigue_igual', pasosHechos: [1], acuse: 'Gracias por revisar el enchufe.' },
+      'sigue igual': { intencion: 'sigue_igual', pasosHechos: [1] },
+    })
+    await cliente('negro')
+    const salida = await cliente('el enchufe está bien')
+    expect(textos(salida)[0]).toBe('Gracias por revisar el enchufe. Solo falta revisar esto:\n\nApágala y enciéndela.\n\n¿Ya se ve la imagen?')
+    await cliente('sigue igual')
+    expect(caso().estado).toBe('escalado')
+  })
+
+  it('no le pide lo que ya contó que hizo', async () => {
+    entiende({ 'en negro y está enchufada': { ...NEGRO, pasosHechos: [1] }, 'en negro, ya probé todo': { ...NEGRO, pasosHechos: [1, 2] } })
+    const salida = await cliente('en negro y está enchufada')
+    expect(textos(salida)[0]).not.toContain('Revisa que esté enchufada')
+    expect(textos(salida)[0]).toContain('Apágala y enciéndela.')
+
+    preparar()
+    entiende({ 'en negro, ya probé todo': { ...NEGRO, pasosHechos: [1, 2] } })
+    const directo = await cliente('en negro, ya probé todo')
+    expect(textos(directo)[0]).toBe('¡Hola! 👋 Gracias por escribir a soporte.')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'no_funciono' })
+  })
+
+  it('si todavía está revisando, espera sin contar un intento', async () => {
+    entiende({ negro: NEGRO, 'ya voy': { intencion: 'revisando' } })
+    await cliente('negro')
+    for (let i = 0; i < 3; i++) expect(textos(await cliente('ya voy'))[0]).toMatch(/tómate tu tiempo|aquí te espero/)
+    expect(caso().estado).toBe('bot')
+  })
+
+  // Conversación 29: "Ya se arregló" pasó a un asesor.
+  it('"ya se arregló" cierra el caso aunque no haya un artículo', async () => {
+    entiende({ 'Ya se arreglo': { intencion: 'resuelto' } })
+    const salida = await cliente('Ya se arreglo')
+    expect(textos(salida)[0]).toContain('ya quedó')
+    expect(caso().estado).toBe('resuelto_bot')
+  })
+
+  it('si se arregló uno pero cuenta otro problema, sigue con el otro', async () => {
+    entiende({ negro: NEGRO, 'ya se ve, ahora la licencia': { intencion: 'resuelto', articuloIds: ['a-licencia'] } })
+    await cliente('negro')
+    await cliente('ya se ve, ahora la licencia')
+    expect(caso()).toMatchObject({ estado: 'escalado', articuloId: 'a-licencia', motivo: 'requiere_persona' })
+  })
+
+  it('un cliente molesto pasa al asesor sin más pruebas, y la nota lo dice', async () => {
+    entiende({ 'llevo 3 días así!!': { ...NEGRO, molesto: true, acuse: 'Entiendo, llevas tres días así.' } })
+    const salida = await cliente('llevo 3 días así!!')
+    expect(textos(salida)).toEqual([expect.stringMatching(/^Entiendo, llevas tres días así\. Ya le pasé/)])
+    const nota = salida.find((s) => s.tipo === 'nota')!.texto
+    expect(nota).toContain('parece molesto')
+    expect(nota).toContain('EJ-001')
+  })
+
+  it('una pregunta que el bot no sabe contestar pasa al asesor', async () => {
+    entiende({ negro: NEGRO, '¿qué medidas?': { intencion: 'necesita_ayuda' } })
+    await cliente('negro')
+    await cliente('¿qué medidas?')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'requiere_persona' })
+  })
+
+  it('un problema sin artículo pasa al asesor de una vez', async () => {
+    entiende({ 'la pantalla tiene rayas': { intencion: 'cuenta_problema', acuse: 'Entiendo, la pantalla tiene rayas.' } })
+    const salida = await cliente('la pantalla tiene rayas')
+    expect(textos(salida)).toHaveLength(1)
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'sin_articulo' })
+  })
+
+  it('si puede ser más de un artículo, pregunta cuál', async () => {
+    entiende({ 'no se ve': { intencion: 'cuenta_problema', articuloIds: ['a-negro', 'a-sin-contenido'] } })
+    expect(textos(await cliente('no se ve'))[0]).toContain('1. La pantalla está en negro\n2. La pantalla no muestra contenido')
+    expect(textos(await cliente('1'))[0]).toContain('1. Revisa que esté enchufada.')
+    expect(situaciones).toHaveLength(1) // el número no necesita IA
+  })
+
+  it('si la IA falla, sigue con la búsqueda', async () => {
+    entiende({})
+    expect(textos(await cliente('la pantalla está en negro'))[0]).toContain('1. Revisa que esté enchufada.')
+    await cliente('no')
+    expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'no_funciono' })
   })
 })
 
@@ -348,24 +473,23 @@ describe('casos y conversación', () => {
     expect(registro.consultas).toHaveLength(0)
   })
 
-  it('el primer mensaje siempre recibe el saludo, aunque ya cuente el problema', async () => {
+  it('si el primer mensaje ya cuenta un problema conocido, saluda y ayuda de una vez', async () => {
     preparar()
-    const saludo = await cliente('la pantalla está en negro')
-    expect(textos(saludo)).toEqual([expect.stringContaining('dónde está la pantalla y qué plataforma usan')])
-    expect(registro.consultas).toHaveLength(0)
-    // Con la respuesta al saludo, busca con el problema que ya había contado.
-    const paso = await cliente('Estamos en Quito y usamos la plataforma web')
-    expect(textos(paso)[0]).toContain('Revisa que esté enchufada.')
+    const salida = await cliente('la pantalla está en negro')
+    expect(textos(salida)).toEqual([
+      '¡Hola! 👋 Gracias por escribir a soporte.',
+      expect.stringContaining('Revisa que esté enchufada.'),
+    ])
+    expect(registro.consultas).toHaveLength(1)
     expect(caso().articuloId).toBe('a-negro')
-    expect(registro.consultas[0]).toMatchObject({ texto: 'la pantalla está en negro', articuloId: 'a-negro' })
-    expect(caso().datos.problema).toBe('la pantalla está en negro / Estamos en Quito y usamos la plataforma web')
   })
 
-  it('si lo primero no era un problema conocido, busca con la respuesta al saludo', async () => {
+  it('si el primer mensaje no cuenta un problema conocido, pregunta solo qué pasa', async () => {
     preparar()
-    await cliente('necesito ayuda por favor')
-    const paso = await cliente('en Quito, la pantalla está en negro')
-    expect(caso().articuloId).toBe('a-negro')
+    const saludo = await cliente('necesito ayuda por favor')
+    expect(textos(saludo)).toEqual([expect.stringContaining('Cuéntame qué está pasando')])
+    expect(registro.consultas[0]).toMatchObject({ resultado: 'sin_respuesta' })
+    const paso = await cliente('la pantalla está en negro')
     expect(textos(paso)[0]).toContain('Revisa que esté enchufada.')
   })
 
@@ -390,6 +514,7 @@ describe('casos y conversación', () => {
 
   it('si la conversación vuelve al bot después de un asesor, cierra el caso escalado y abre otro', async () => {
     await cliente('ASESOR')
+    ahora = new Date(ahora.getTime() + 10 * 60 * 1000)
     await cliente('pantalla en negro')
     expect(registro.casos.map((c) => c.estado)).toEqual(['resuelto_asesor', 'bot'])
   })
@@ -397,10 +522,8 @@ describe('casos y conversación', () => {
   it('un caso sin actividad por mucho tiempo se da por abandonado', async () => {
     await cliente('pantalla en negro')
     ahora = new Date(ahora.getTime() + 25 * 60 * 60 * 1000)
-    expect(textos(await cliente('licencia caducada'))[0]).toContain('Gracias por escribir a soporte')
+    expect(textos(await cliente('otra vez en negro'))[0]).toContain('Gracias por escribir a soporte')
     expect(registro.casos.map((c) => c.estado)).toEqual(['abandonado', 'bot'])
-    await cliente('en Quito')
-    expect(caso().articuloId).toBe('a-licencia')
   })
 
   it('cuando un asesor resuelve la conversación, el caso queda resuelto por asesor', async () => {

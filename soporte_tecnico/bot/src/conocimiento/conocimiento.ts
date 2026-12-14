@@ -2,11 +2,20 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { armarConfiguracion } from '../conversacion/configuracion.ts'
-import type { Articulo, Candidato, Configuracion, Conocimiento, Nivel } from '../conversacion/tipos.ts'
+import type { Articulo, ArticuloCompleto, Candidato, Configuracion, Conocimiento, Nivel } from '../conversacion/tipos.ts'
 import { datosDe } from './respuesta.ts'
 
-// La configuración se relee cada minuto: un cambio en Supabase llega sin reiniciar el bot.
-const VIGENCIA_CONFIGURACION_MS = 60_000
+// La configuración y la lista de artículos se releen cada minuto: un cambio en Supabase llega
+// sin reiniciar el bot.
+const VIGENCIA_MS = 60_000
+
+const COLUMNAS_ARTICULO =
+  'id, codigo, titulo, categoria_id, respuesta_corta, nivel, datos_a_pedir, categorias(ambito), articulo_pasos(orden, instruccion, verificacion)'
+
+interface FilaCompleta extends FilaArticulo {
+  problema: string
+  cuando_aplica: string | null
+}
 
 interface FilaArticulo {
   id: string
@@ -20,36 +29,54 @@ interface FilaArticulo {
   articulo_pasos: { orden: number; instruccion: string; verificacion: string | null }[]
 }
 
+function articuloDe(fila: FilaArticulo): Articulo {
+  return {
+    id: fila.id,
+    codigo: fila.codigo,
+    titulo: fila.titulo,
+    categoriaId: fila.categoria_id,
+    ambito: fila.categorias?.ambito ?? 'general',
+    respuestaCorta: fila.respuesta_corta,
+    nivel: fila.nivel,
+    datosAPedir: fila.datos_a_pedir,
+    pasos: [...fila.articulo_pasos].sort((a, b) => a.orden - b.orden),
+  }
+}
+
 export function crearConocimiento(supabase: SupabaseClient): Conocimiento {
   const soporte = supabase.schema('soporte')
   let configuracion: { valor: Configuracion; leidaEn: number } | null = null
+  let publicados: { valor: ArticuloCompleto[]; leidosEn: number } | null = null
 
   return {
     async articulo(id) {
       const fila = datosDe<FilaArticulo | null>(
         await soporte
           .from('articulos')
-          .select(
-            'id, codigo, titulo, categoria_id, respuesta_corta, nivel, datos_a_pedir, categorias(ambito), articulo_pasos(orden, instruccion, verificacion)',
-          )
+          .select(COLUMNAS_ARTICULO)
           .eq('id', id)
           .eq('estado', 'publicado')
           .maybeSingle(),
         'leer el artículo',
       )
-      if (!fila) return null
-      const articulo: Articulo = {
-        id: fila.id,
-        codigo: fila.codigo,
-        titulo: fila.titulo,
-        categoriaId: fila.categoria_id,
-        ambito: fila.categorias?.ambito ?? 'general',
-        respuestaCorta: fila.respuesta_corta,
-        nivel: fila.nivel,
-        datosAPedir: fila.datos_a_pedir,
-        pasos: [...fila.articulo_pasos].sort((a, b) => a.orden - b.orden),
-      }
-      return articulo
+      return fila ? articuloDe(fila) : null
+    },
+
+    // Todos, con su descripción, para que la IA reconozca el problema.
+    async articulosPublicados() {
+      if (publicados && Date.now() - publicados.leidosEn < VIGENCIA_MS) return publicados.valor
+      const filas = datosDe<FilaCompleta[]>(
+        await soporte
+          .from('articulos')
+          .select(`${COLUMNAS_ARTICULO}, problema, cuando_aplica`)
+          .eq('estado', 'publicado')
+          .order('codigo')
+          .overrideTypes<FilaCompleta[], { merge: false }>(),
+        'leer los artículos publicados',
+      )
+      const valor = filas.map((f) => ({ ...articuloDe(f), problema: f.problema, cuandoAplica: f.cuando_aplica }))
+      publicados = { valor, leidosEn: Date.now() }
+      return valor
     },
 
     async buscar(texto) {
@@ -105,7 +132,7 @@ export function crearConocimiento(supabase: SupabaseClient): Conocimiento {
     },
 
     async configuracion() {
-      if (configuracion && Date.now() - configuracion.leidaEn < VIGENCIA_CONFIGURACION_MS) return configuracion.valor
+      if (configuracion && Date.now() - configuracion.leidaEn < VIGENCIA_MS) return configuracion.valor
       const filas = datosDe<{ clave: string; valor: unknown }[]>(
         await soporte.from('configuracion').select('clave, valor'),
         'leer la configuración',

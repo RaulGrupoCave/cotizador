@@ -1,6 +1,6 @@
 // Nota privada para el asesor cuando el bot le pasa la conversación. Función pura.
 
-import type { Articulo, Caso, Motivo } from './tipos.ts'
+import type { Articulo, Caso, MensajeGuardado, Motivo, Paso } from './tipos.ts'
 
 const MOTIVOS: Record<Motivo, string> = {
   cliente_lo_pidio: 'El cliente pidió hablar con un asesor.',
@@ -17,25 +17,31 @@ const NOMBRES_DE_DATOS: Record<string, string> = {
   usuario_plataforma: 'usuario de la plataforma',
 }
 
+function lineaDeMensaje({ texto, adjuntos }: MensajeGuardado): string {
+  const partes = [texto && `"${texto}"`, adjuntos && `(envió ${adjuntos === 1 ? 'un archivo' : `${adjuntos} archivos`})`]
+  return `• ${partes.filter(Boolean).join(' ')}`
+}
+
+// La primera frase del paso alcanza para que el asesor sepa de qué se trata.
+function lineaDePaso(caso: Caso, { orden, instruccion }: Paso): string {
+  const enviado = caso.pasoActual !== null && orden <= caso.pasoActual
+  const pedido = enviado ? 'el bot se lo pidió' : 'no se le pidió'
+  const estado = caso.datos.hechos?.includes(orden) ? 'el cliente dice que ya lo revisó' : pedido
+  return `• ${instruccion.split(/[.:](?:\s|$)/)[0]} → ${estado}`
+}
+
 export function armarResumen(caso: Caso, articulo: Articulo | null, motivo: Motivo): string {
   const lineas = ['🤖 Resumen del bot', `Motivo: ${MOTIVOS[motivo]}`]
-  if (caso.datos.problema) lineas.push(`Lo que escribió el cliente: "${caso.datos.problema}"`)
+  if (caso.datos.molesto) lineas.push('⚠️ El cliente parece molesto o tiene urgencia.')
   if (articulo) {
     lineas.push(`Artículo: ${articulo.codigo} — ${articulo.titulo}`)
-    const total = articulo.pasos.length
-    const hechos = caso.pasoActual === null ? 0 : articulo.pasos.filter((p) => p.orden <= caso.pasoActual!).length
-    if (total > 0) {
-      lineas.push(hechos > 0 ? `Pasos probados: ${hechos} de ${total}.` : `Pasos probados: ninguno (el artículo tiene ${total}).`)
+    if (articulo.pasos.length > 0) {
+      lineas.push('Revisiones del artículo:', ...articulo.pasos.map((paso) => lineaDePaso(caso, paso)))
     }
   }
-  // Los datos se piden todos en un mensaje: la respuesta va tal como la escribió el cliente.
+  const mensajes = caso.datos.mensajes ?? []
+  if (mensajes.length > 0) lineas.push('Lo que dijo el cliente:', ...mensajes.map(lineaDeMensaje))
   const pedidos = (caso.datos.pedir ?? []).map((dato) => NOMBRES_DE_DATOS[dato] ?? dato.replaceAll('_', ' ')).join(', ')
-  if (pedidos) {
-    lineas.push(
-      caso.datos.respuesta_datos
-        ? `Datos pedidos (${pedidos}): ${caso.datos.respuesta_datos}`
-        : `Datos pedidos, sin respuesta: ${pedidos}.`,
-    )
-  }
+  if (pedidos) lineas.push(`Se le pidió: ${pedidos}. Si responde, llega a esta conversación.`)
   return lineas.join('\n')
 }

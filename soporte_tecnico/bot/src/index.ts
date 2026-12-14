@@ -8,11 +8,12 @@ import { crearClienteChatwoot } from './chatwoot/cliente.ts'
 import { cambioDeEstado, mensajeDelCliente, type EventoChatwoot } from './chatwoot/eventos.ts'
 import { firmaValida, mismoTexto } from './chatwoot/firma.ts'
 import { crearCola } from './cola.ts'
-import { ErrorDeConfiguracion, leerConfigBot, type ConfigBot } from './config.ts'
+import { ErrorDeConfiguracion, leerConfigBot, leerConfigIA, type ConfigBot } from './config.ts'
 import { crearConocimiento } from './conocimiento/conocimiento.ts'
 import { crearRegistro, limpiarMensajesProcesados } from './conocimiento/registro.ts'
 import { atenderCambioDeEstado, atenderMensaje, type Dependencias } from './conversacion/flujo.ts'
 import { crearMotorBusqueda } from './motor/busqueda.ts'
+import { crearInterpreteIA } from './motor/ia.ts'
 import { crearClienteSupabase } from './supabase.ts'
 
 const LIMITE_CUERPO = 1024 * 1024
@@ -32,11 +33,13 @@ try {
 const registrarError = (mensaje: string) => console.error(`[soporte] ${mensaje}`)
 const supabase = crearClienteSupabase(config.supabase)
 const conocimiento = crearConocimiento(supabase)
+const configIA = leerConfigIA()
 const deps: Dependencias = {
   conocimiento,
   registro: crearRegistro(supabase),
   mensajero: crearClienteChatwoot(config.chatwoot),
   motor: crearMotorBusqueda(conocimiento),
+  interprete: configIA ? crearInterpreteIA(configIA, registrarError) : undefined,
   registrarError,
 }
 const encolar = crearCola()
@@ -106,7 +109,7 @@ async function atenderWebhook(req: IncomingMessage, res: ServerResponse, ruta: s
 
 const servidor = createServer((req, res) => {
   const ruta = new URL(req.url ?? '/', 'http://localhost').pathname
-  if (req.method === 'GET' && ruta === '/salud') return responderJson(res, 200, { ok: true })
+  if (req.method === 'GET' && ruta === '/salud') return responderJson(res, 200, { ok: true, ia: configIA?.modelo ?? null })
   if (ruta === PREFIJO_WEBHOOK || ruta.startsWith(`${PREFIJO_WEBHOOK}/`)) {
     atenderWebhook(req, res, ruta).catch((error: unknown) => {
       registrarError(`Webhook: ${error instanceof Error ? error.message : 'error'}`)
@@ -125,6 +128,7 @@ function limpiar() {
 
 servidor.listen(config.puerto, () => {
   console.log(`[soporte] Escuchando en el puerto ${config.puerto}`)
+  console.log(`[soporte] IA: ${configIA?.modelo ?? 'apagada (falta ANTHROPIC_API_KEY)'}`)
   limpiar()
   setInterval(limpiar, 24 * 60 * 60 * 1000).unref()
 })

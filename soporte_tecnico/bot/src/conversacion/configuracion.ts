@@ -1,6 +1,6 @@
 // Arma la configuración del bot a partir de las filas de soporte.configuracion.
 // Los valores de aquí son solo el respaldo si falta una clave en la base: los textos
-// se editan en Supabase (seeds 04 y 05), no aquí.
+// se editan en Supabase (seeds 04 a 08), no aquí.
 
 import type { Configuracion, Horario, Textos } from './tipos.ts'
 
@@ -8,16 +8,17 @@ import type { Configuracion, Horario, Textos } from './tipos.ts'
 // siempre igual. En la base, el valor es un texto o una lista de textos.
 export const VARIANTES_POR_DEFECTO: Record<keyof Textos, string[]> = {
   mensaje_saludo: [
-    '¡Hola! 👋 Gracias por escribir a soporte. Cuéntame qué pasa con tu pantalla o con la plataforma y lo revisamos. Dime también dónde está la pantalla y qué plataforma usan. Si prefieres que te atienda un asesor, solo dímelo.',
+    '¡Hola! 👋 Gracias por escribir a soporte. Cuéntame qué está pasando con tu pantalla o con la plataforma.',
   ],
+  frase_saludo: ['¡Hola! 👋 Gracias por escribir a soporte.'],
   mensaje_no_entendi: [
     'Mmm, creo que no te entendí bien. ¿Me cuentas un poco más qué está pasando? Por ejemplo, qué se ve ahora en la pantalla.',
   ],
   mensaje_escalamiento: [
-    'Dame un momento, te paso con un asesor para que lo revise contigo. Ya le dejé el resumen de tu caso, así no tienes que repetir nada.',
+    'Ya le pasé tu caso a un asesor, con todo lo que me contaste para que no tengas que repetirlo. Te escribe por aquí mismo.',
   ],
   mensaje_fuera_de_horario: [
-    'Ahora mismo los asesores no están en línea, pero tu caso ya quedó anotado y te escriben apenas vuelvan.',
+    'Los asesores atienden de lunes a viernes, de 9 de la mañana a 5 de la tarde. Tu caso ya quedó anotado y te escriben apenas vuelvan.',
   ],
   mensaje_resuelto: [
     '¡Qué bueno que ya quedó! 🙌 Si vuelve a pasar o necesitas algo más, me escribes.',
@@ -29,7 +30,7 @@ export const VARIANTES_POR_DEFECTO: Record<keyof Textos, string[]> = {
   ],
   mensaje_menu: ['Claro, te puedo ayudar con estos temas. Dime el número del que necesitas:'],
   mensaje_antes_de_datos: [
-    'Para dejarle todo listo al asesor, ¿me ayudas con estos datos en un solo mensaje, por favor?',
+    'Mientras tanto, para avanzar más rápido, mándame por aquí lo que tengas a la mano:',
   ],
   mensaje_solo_texto: [
     'Por aquí solo puedo revisar mensajes escritos 🙏 ¿Me cuentas qué pasa con tu pantalla o con la plataforma?',
@@ -41,6 +42,13 @@ export const VARIANTES_POR_DEFECTO: Record<keyof Textos, string[]> = {
     'Ok, probemos otra cosa.',
     'Entiendo. Intentemos esto otro.',
     'No te preocupes, vamos con lo siguiente.',
+  ],
+  frase_revisar: ['Revisa esto, por favor:'],
+  frase_al_terminar: ['Cuando termines, cuéntame cómo te fue.'],
+  frase_te_falta: ['Solo falta revisar esto:'],
+  mensaje_espera: [
+    'Claro, tómate tu tiempo. Cuando termines, me cuentas cómo te fue.',
+    'Perfecto, aquí te espero. Me avisas cómo te fue.',
   ],
 }
 
