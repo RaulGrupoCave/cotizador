@@ -55,6 +55,14 @@ cloudflared tunnel --url http://localhost:3001
 
 Webhook del bot en Chatwoot: `https://<url-del-tunel>/webhooks/chatwoot/<CLAVE_RUTA_WEBHOOK>` (Chatwoot Cloud no da secreto de firma para bots, así que la clave en la URL protege el webhook). Si tu Chatwoot sí firma, usa `CHATWOOT_WEBHOOK_SECRET` y la URL sin clave. Monitoreo: `GET /salud`.
 
+## Historial para la página web
+
+La sección **Historial** de la página muestra las cotizaciones del bot y las de la propia página. Las guarda y entrega este servidor en `/api/cotizaciones`.
+
+1. En `.env`, llena `CLAVE_HISTORIAL` (16+ caracteres al azar). Quien la tiene ve todas las cotizaciones con los datos de los clientes. Vacía = historial desactivado.
+2. Reinicia el servidor y escribe la clave en la página (una vez por dispositivo).
+3. En producción, con la página en otro dominio: pon su dirección en `ORIGEN_WEB` y compila la web con `VITE_URL_SERVIDOR=https://<servidor>`. Siempre con HTTPS.
+
 ## Desplegar (Docker)
 
 ```powershell
@@ -74,6 +82,7 @@ docker run -d --restart unless-stopped --env-file .env -v cotizador-datos:/app/d
 | Archivo | Qué hace |
 |---|---|
 | `index.ts` | Servidor HTTP, verifica la firma y encola por conversación |
+| `historial.ts` | API del historial para la página web (clave, lista, detalle y registro) |
 | `firma.ts` | Verificación de `X-Chatwoot-Signature` |
 | `bot.ts` | Filtra eventos, idempotencia, ejecuta las acciones |
 | `conversacion.ts` | Máquina de pasos (función pura) |
@@ -84,4 +93,4 @@ docker run -d --restart unless-stopped --env-file .env -v cotizador-datos:/app/d
 | `whatsapp.ts` | Canal directo con la API de WhatsApp de Meta (webhook, firma, envío de texto y PDF) |
 | `mensajero.ts` | Interfaz común de los canales |
 | `conectar-webhook-meta.ts` | Apunta el webhook de un número de Meta a este servidor |
-| `almacen.ts` | SQLite: borradores, mensajes procesados, numeración, historial |
+| `almacen.ts` | SQLite: borradores, mensajes procesados, numeración, historial de cotizaciones (vendedor, cliente, productos y totales) |

@@ -34,6 +34,8 @@ function publicoDelNucleo(): Plugin {
 
 // https://vite.dev/config/
 export default defineConfig({
+  // En desarrollo, la API del historial la atiende el bot (pnpm servidor). PUERTO: el mismo de bot/.env.
+  server: { proxy: { '/api': `http://localhost:${process.env.PUERTO ?? 3001}` } },
   plugins: [
     react(),
     babel({ presets: [reactCompilerPreset()] }),

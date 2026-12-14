@@ -40,6 +40,10 @@ export interface Config {
   chatwoot?: ConfigChatwoot
   whatsapp?: ConfigWhatsapp
   puerto: number
+  /** Historial para la página web (/api/cotizaciones). Sin CLAVE_HISTORIAL queda desactivado. */
+  claveHistorial?: string
+  /** Direcciones de la página web que pueden usar la API desde otro dominio (CORS), sin barra final. */
+  origenesWeb: string[]
   /** Carpeta con la base SQLite (numeración, borradores, historial). */
   carpetaDatos: string
   /** Carpeta `nucleo/public/`, para leer los logos de las empresas. */
@@ -90,6 +94,14 @@ function leerWhatsapp(): ConfigWhatsapp | undefined {
   }
 }
 
+function leerClaveHistorial(): string | undefined {
+  const clave = opcional('CLAVE_HISTORIAL')
+  if (clave && !/^[A-Za-z0-9_-]{16,}$/.test(clave)) {
+    throw new Error('CLAVE_HISTORIAL debe tener al menos 16 caracteres (letras, números, - o _)')
+  }
+  return clave
+}
+
 /** Datos del asesor desde EJECUTIVO_NOMBRE / EJECUTIVO_CORREO / EJECUTIVO_TELEFONO (opcionales). */
 export function leerEjecutivo(): Ejecutivo {
   return {
@@ -109,6 +121,11 @@ export function leerConfig(): Config {
     chatwoot,
     whatsapp,
     puerto: Number(process.env.PUERTO) || 3001,
+    claveHistorial: leerClaveHistorial(),
+    origenesWeb: (opcional('ORIGEN_WEB') ?? '')
+      .split(',')
+      .map((o) => o.trim().replace(/\/+$/, ''))
+      .filter(Boolean),
     carpetaDatos: process.env.CARPETA_DATOS || resolve(import.meta.dirname, 'datos'),
     carpetaPublica: CARPETA_PUBLICA,
     ejecutivo: leerEjecutivo(),

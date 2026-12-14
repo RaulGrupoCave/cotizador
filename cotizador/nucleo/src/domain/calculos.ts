@@ -8,6 +8,9 @@ export interface LineaCalculada {
   subtotalCentavos: number
 }
 
+/** Los montos que se muestran en la hoja y se guardan en el historial. */
+export type TotalesHoja = Pick<Totales, 'subtotalCentavos' | 'descuentoCentavos' | 'ivaCentavos' | 'totalCentavos'>
+
 export interface Totales {
   /** Suma de los productos a precio normal, sin IVA. */
   subtotalCentavos: number
@@ -68,7 +71,7 @@ export function calcularCotizacion(items: ItemCotizacion[], ivaPorcentaje: numbe
 }
 
 /** Porcentaje de descuento equivalente (1 decimal). 0 si no hay descuento. */
-export function porcentajeDescuento(totales: Totales): number {
+export function porcentajeDescuento(totales: Pick<Totales, 'subtotalCentavos' | 'descuentoCentavos'>): number {
   if (totales.subtotalCentavos <= 0 || totales.descuentoCentavos <= 0) return 0
   return Math.round((totales.descuentoCentavos / totales.subtotalCentavos) * 1000) / 10
 }

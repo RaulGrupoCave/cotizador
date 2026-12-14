@@ -5,11 +5,13 @@ import { crearClienteChatwoot } from './chatwoot'
 import { cargarCatalogos } from './catalogo'
 import { leerConfig } from './config'
 import { firmaValida, mismoTexto } from './firma'
+import { atenderHistorial, RUTA_HISTORIAL } from './historial'
 import { crearClienteWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
 
 // Servidor del bot de cotizaciones por WhatsApp. Ver PLAN_CHATWOOT.md.
 //   GET/POST /webhooks/whatsapp                      → WhatsApp Cloud API de Meta (directo)
 //   POST     /webhooks/chatwoot[/<CLAVE_RUTA_WEBHOOK>] → Agent Bot de Chatwoot
+//   GET/POST /api/cotizaciones[/<id>]                → historial para la página web (CLAVE_HISTORIAL)
 //   GET      /salud                                  → monitoreo
 
 const LIMITE_CUERPO = 1024 * 1024
@@ -125,11 +127,43 @@ async function atenderChatwoot(req: IncomingMessage, res: ServerResponse, ruta: 
   }
 }
 
+async function atenderApi(req: IncomingMessage, res: ServerResponse, ruta: string) {
+  res.setHeader('Cache-Control', 'no-store')
+  // La página web puede estar en otro dominio: solo se acepta a las direcciones de ORIGEN_WEB.
+  const origen = cabecera(req, 'origin')
+  res.setHeader('Vary', 'Origin')
+  if (origen && config.origenesWeb.includes(origen)) {
+    res.setHeader('Access-Control-Allow-Origin', origen)
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type')
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST')
+  }
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204).end()
+    return
+  }
+  try {
+    const { estado, cuerpo } = await atenderHistorial(
+      {
+        metodo: req.method ?? '',
+        ruta,
+        autorizacion: cabecera(req, 'authorization'),
+        leerCuerpo: () => leerCuerpo(req).catch(() => null),
+      },
+      { almacen, clave: config.claveHistorial, chatwoot: config.chatwoot },
+    )
+    responderJson(res, estado, cuerpo)
+  } catch (error) {
+    registrarError(`Historial: ${error instanceof Error ? error.message : 'error desconocido'}`)
+    responderJson(res, 500, { error: 'error interno' })
+  }
+}
+
 const servidor = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const ruta = url.pathname
   if (req.method === 'GET' && ruta === '/salud') return responderJson(res, 200, { ok: true })
   if (ruta === '/webhooks/whatsapp') return atenderWhatsapp(req, res, url)
+  if (ruta === RUTA_HISTORIAL || ruta.startsWith(`${RUTA_HISTORIAL}/`)) return atenderApi(req, res, ruta)
   const prefijoChatwoot = '/webhooks/chatwoot'
   if (ruta === prefijoChatwoot || ruta.startsWith(`${prefijoChatwoot}/`)) return atenderChatwoot(req, res, ruta, prefijoChatwoot)
   return responderJson(res, 404, { error: 'no encontrado' })
@@ -137,6 +171,7 @@ const servidor = createServer(async (req, res) => {
 
 servidor.listen(config.puerto, () => {
   const canales = [whatsapp && 'WhatsApp (Meta)', chatwoot && 'Chatwoot'].filter(Boolean).join(' y ')
+  if (!config.claveHistorial) console.log('[bot] Historial de la página web desactivado: falta CLAVE_HISTORIAL en bot/.env')
   console.log(`[bot] Escuchando en el puerto ${config.puerto} — canales: ${canales}`)
 })
 

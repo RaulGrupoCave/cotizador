@@ -161,7 +161,7 @@ Recomendado: **Chatwoot Community Edition en un VPS propio** (sin costo de licen
 - [x] Numeración consecutiva **en el servidor** por empresa (SQLite, transacción atómica) con el formato acordado en la Fase 0.
 - [x] Armar la `CotizacionLista` con `armarCotizacion()` y generar el PDF con `generarPdfCotizacion()` (misma plantilla que la app).
 - [x] Enviar el PDF con el mensaje como pie, en **un solo mensaje**: "Aquí está tu cotización DP-000123. Válida por 15 días."
-- [x] Guardar registro mínimo de la cotización (número, fecha, empresa, totales, id de conversación) para el historial.
+- [x] Guardar el registro de la cotización (número, fecha, empresa, vendedor, cliente, productos, totales, id de conversación) para el historial.
 - [x] Si el envío falla: reintentar una vez y, si sigue fallando, pasar a humano.
 
 **Aceptación:** desde un celular, pedir una cotización y recibir el PDF correcto en WhatsApp en menos de 30 s.

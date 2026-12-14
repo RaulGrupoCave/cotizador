@@ -1,5 +1,5 @@
 // Tipos de dominio del cotizador. Los montos siempre en centavos (enteros).
-import type { LineaCalculada, Totales } from './calculos'
+import type { LineaCalculada, TotalesHoja } from './calculos'
 
 export type IdEmpresa = 'duocell' | 'duoprint' | 'positronics' | 'techled'
 
@@ -81,7 +81,7 @@ export interface CotizacionLista {
   empresa: Empresa
   cliente: Cliente
   lineas: LineaCalculada[]
-  totales: Totales
+  totales: TotalesHoja
   ivaPorcentaje: number
   ejecutivo: Ejecutivo
   formaPago: string

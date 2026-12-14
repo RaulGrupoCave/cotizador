@@ -1,0 +1,140 @@
+/* Panel lateral (PanelLateral.tsx): barra con ☰ en celular, columna fija desde 900px. */
+
+.panel-lateral {
+  display: none;
+}
+
+.panel-lateral__titulo {
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.barra-menu {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: max(4px, env(safe-area-inset-top)) 12px 4px;
+  background: var(--superficie);
+  border-bottom: 1px solid var(--borde);
+}
+
+.barra-menu__boton {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--texto);
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+/* Menú que se abre con ☰ */
+.menu-celular {
+  width: min(300px, 85vw);
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--superficie);
+  color: var(--texto);
+}
+
+.menu-celular::backdrop {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.menu-celular__contenido {
+  min-height: 100%;
+  padding: max(12px, env(safe-area-inset-top)) 12px 12px;
+}
+
+.menu-celular__encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 0 12px 12px;
+}
+
+.opciones-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.opciones-menu__opcion {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.opciones-menu__opcion svg {
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+}
+
+.opciones-menu__opcion:hover {
+  background: var(--superficie-suave);
+}
+
+.opciones-menu__opcion[aria-current='page'] {
+  background: var(--texto);
+  color: #fff;
+}
+
+.opciones-menu__pendientes {
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  height: 24px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: var(--aviso);
+  color: #fff;
+  font-size: 0.8rem;
+}
+
+@media (min-width: 900px) {
+  .app {
+    display: grid;
+    grid-template-columns: 240px minmax(0, 1fr);
+    min-height: 100svh;
+  }
+
+  .barra-menu {
+    display: none;
+  }
+
+  .panel-lateral {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    height: 100svh;
+    padding: 24px 12px;
+    background: var(--superficie);
+    border-right: 1px solid var(--borde);
+  }
+
+  .panel-lateral > .panel-lateral__titulo {
+    padding-left: 12px;
+  }
+}

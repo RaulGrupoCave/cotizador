@@ -4,6 +4,8 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 
 > **Dónde está el código (2026-12-11):** todo está en `main`, en la carpeta `cotizador/`, que es un workspace de pnpm con tres partes: `web/` (página de cotización), `bot/` (bot de WhatsApp) y `nucleo/` (lo que comparten: empresas, listas de precios, cálculos, validaciones, plantilla del PDF y logos). Los comandos (`pnpm dev`, `pnpm test`, `pnpm servidor`…) se corren desde `cotizador/`.
 
+> **Estado (2026-12-14): en camino a producción** con las cuentas de la empresa. Tareas en PLAN.md, Fase 7; reglas en AGENTS.md §4 "Producción e historial".
+
 ## Contexto esencial
 
 - Proyecto: **Cotizador v1** de **Grupo Cave**. Primera versión.
@@ -21,7 +23,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 | 2026-12-07 | Stack: Vite + React 19 + TypeScript, gestor **pnpm**. |
 | 2026-12-07 | ~~La app es una **PWA** instalable (`vite-plugin-pwa`), con funcionamiento sin conexión.~~ Pasa a la **v2** (ver 2026-12-11). |
 | 2026-12-07 | El PDF de la app se genera **en el navegador** (sin servidor). |
-| 2026-12-07 | La app web va **sin backend**: clientes, historial y numeración se guardan en el dispositivo (IndexedDB/localStorage). (El bot sí tiene servidor, ver 2026-12-08.) |
+| 2026-12-07 | La app web va **sin backend** *(desde el 2026-12-14 el historial sí va al servidor del bot)*: clientes y numeración se guardan en el dispositivo (IndexedDB/localStorage). (El bot sí tiene servidor, ver 2026-12-08.) |
 | 2026-12-07 | Empresas y listas de precios viven en archivos de configuración (`nucleo/src/config/`), no en componentes. |
 | 2026-12-07 | Montos se manejan en **centavos (enteros)**; el IVA es configurable. |
 | 2026-12-07 | Una sola plantilla de PDF parametrizada por empresa. |
@@ -68,6 +70,15 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 | 2026-12-11 | **La v1 queda completa para desplegar** (decisión del usuario): app web y bot listos; en PLAN.md solo falta la Fase 7 (despliegue). La **PWA pasa a la v2**: la v1 se publica como página web normal (las reglas de PWA de AGENTS.md aplican cuando se haga). El **historial** (Fase 6) y el **autocompletar clientes** siguen pendientes, sin marcar, y no impiden desplegar. Los puntos que dependen del negocio quedan en "Por confirmar con el negocio" de PLAN.md. |
 | 2026-12-11 | La rama `docs/plan-chatwoot` se unió a `main` y se borró su worktree `cotizador-bot-whatsapp`. Regla del usuario: ante dos versiones, **quedarse siempre con la más reciente** salvo que diga lo contrario. |
 | 2026-12-11 | **El cotizador se separa en tres carpetas** (pedido del usuario): `cotizador_v1/` pasa a `cotizador/`, un workspace de pnpm con `web/` (página, `@cotizador/web`), `bot/` (antes `servidor/`, `@cotizador/bot`) y `nucleo/` (`@cotizador/nucleo`: `src/config`, `src/domain` —incluye `buscar.ts`—, `src/pdf/generarPdf.ts`, `public/logos` y `src/disco.ts`, que da las carpetas del núcleo al bot). La web y el bot importan `@cotizador/nucleo/...`; nunca rutas relativas entre carpetas. La web sirve `nucleo/public/` con un plugin en `web/vite.config.ts`. El Dockerfile del bot se construye desde `cotizador/` (`docker build -f bot/Dockerfile .`). |
+| 2026-12-14 | **Producción con las cuentas de la empresa** (decisión del usuario): Raume (negocio, app PRUEBA AUTOMATICA, número de prueba) era solo para pruebas y **no se usa en producción**. Se crean app, número y token nuevos en el Meta de la empresa. El bot ya estaba desconectado de la bandeja de Raume; la bandeja y el webhook del número real de Raume no se tocaron. |
+| 2026-12-14 | **Canal de producción: Chatwoot propio** (se deduce de lo que pidió el usuario: revisar, intervenir e historial). Meta directo queda en el código como alternativa. |
+| 2026-12-14 | **Al bot solo le escriben vendedores** (decisión del usuario), pero una persona revisa las conversaciones e interviene desde Chatwoot si es necesario. El bot solo responde en conversaciones "pendientes": si pasa a "abierta" se calla. |
+| 2026-12-14 | **Historial obligatorio y fácil de consultar** (regla del usuario): qué hizo el bot y para quién. Conversaciones completas en Chatwoot + registro de cotizaciones del bot. |
+| 2026-12-14 | **Registro del bot ampliado**: la tabla `cotizaciones` guarda también contacto, vendedor (nombre y correo), cliente (nombre, cédula/RUC, dirección, correo) y observación; los productos van en `cotizacion_productos` (código, nombre, unidad, cantidad, precio, subtotal, descripción). Se guarda una copia de lo que salió en el PDF: no cambia si luego cambian los precios. Al arrancar, el bot amplía solo una base anterior; sus cotizaciones viejas quedan sin esos datos (`NULL`). Se registra después de enviar el PDF: si el envío falla no queda registro (el número se salta). Se lee con `leerCotizacion()` en `bot/almacen.ts`; se consulta en la sección Historial de la página web. |
+| 2026-12-14 | **IA después de producción** (decisión del usuario, cambia el "sin IA" del 2026-12-08): un modelo ayudará a interpretar los mensajes de los vendedores. Solo interpreta; productos, precios y totales siguen saliendo de las listas y del código. Hasta entonces el bot sigue sin IA. Ver PLAN.md, Fase 8. |
+| 2026-12-14 | **Historial común en la página web** (pedido del usuario): un panel lateral permite escoger entre *Nueva cotización* e *Historial*, que muestra todas las cotizaciones, las del bot y las de la web. Cambia el "sin backend" de la app: al generar, la web **envía la cotización (con datos del cliente) al servidor propio del bot** (`/api/cotizaciones`, `bot/historial.ts`; tabla `cotizaciones_web`). Si no hay conexión o clave, queda pendiente en el dispositivo y se sube después (`web/src/storage/historial.ts`); generar el PDF no depende del servidor. |
+| 2026-12-14 | **Acceso al historial con una sola clave** (`CLAVE_HISTORIAL` en `bot/.env`, 16+ caracteres): se escribe una vez por dispositivo. Quien la tiene ve **todas** las cotizaciones; no hay usuarios ni permisos por vendedor. Sin ella en el servidor el historial queda desactivado. Para quitarle el acceso a alguien hay que cambiarla. |
+| 2026-12-14 | En el historial, las de la web se identifican por un id al azar (el número se puede repetir entre dispositivos). Editar y volver a generar guarda una **versión nueva**: se muestra la última y las anteriores quedan en la base. Las del bot anteriores al 2026-12-14 solo muestran empresa, fecha y totales. |
 
 ## Pendientes por confirmar con el negocio
 
@@ -84,7 +95,11 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 - [ ] ¿Pedir el teléfono del cliente para abrir WhatsApp directo a su contacto?
 - [ ] Dónde se va a publicar la app (dominio / hosting) y dónde se aloja el bot.
 - [ ] App de producción automatix.com.ec (**plan en espera**): el código PHP, la base de datos y el hosting los mantiene **otra persona** (no el usuario; confirmado el 2026-12-09). La API del bot (`plan-api-automatix.md`) depende de que esa persona la haga o dé acceso. Falta saber si hay copia de prueba (staging).
-- [ ] Bot de WhatsApp: ¿se paga un plan de Chatwoot Cloud (para tener bandeja de asesores) o se queda con Meta directo? Con Meta directo, ¿quién atiende cuando el cliente escribe `ASESOR`?
+- [x] ~~Bot: ¿Chatwoot Cloud de pago o Meta directo?~~ Resuelto 2026-12-14: Chatwoot propio.
+- [ ] Producción: número de WhatsApp, servidor y dominio, y quién revisa las conversaciones.
+- [ ] Bot solo para vendedores: ¿se bloquea a los números que no estén en una lista? Hoy responde a cualquiera que escriba.
+- [ ] Historial: cuánto tiempo se guarda, y si todos los vendedores pueden ver las cotizaciones de los demás (hoy sí, con la clave).
+- [ ] IA: modelo y proveedor, costo, y si se aprueba enviarle los mensajes (pueden traer datos de clientes).
 
 ## Bot de WhatsApp con Chatwoot propio (2026-12-09)
 
@@ -108,8 +123,8 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 
 ## Limitaciones conocidas de la v1
 
-- La app no tiene backend: la **numeración y el historial son por dispositivo**: dos vendedores pueden generar el mismo número. Aceptable en v1; resolver en v2 con un servidor.
-- Si el usuario borra los datos del navegador, pierde su historial y los datos del asesor guardados.
+- La **numeración de la app es por dispositivo**: dos vendedores pueden generar el mismo número. Aceptable en v1; resolver en v2 con un servidor.
+- Si el usuario borra los datos del navegador, pierde los datos del asesor, la clave del historial y las cotizaciones que aún no se habían subido.
 - Cambiar precios o datos de una empresa requiere una nueva publicación de la app (y reiniciar el bot).
 
 ## Notas para agentes

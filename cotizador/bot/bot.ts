@@ -101,17 +101,7 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
         const ejecutivo = borrador.asesor ? { ...borrador.asesor, telefono: respaldo.telefono } : respaldo
         const generada = await generarCotizacion(borrador, almacen, deps.carpetaPublica, ejecutivo)
         await conReintento(() => mensajero.enviarPdf(conversacionId, generada.pie, generada.pdf, generada.nombreArchivo))
-        const { totales } = generada.cotizacion
-        almacen.registrarCotizacion({
-          numero: generada.cotizacion.numero,
-          fecha: generada.cotizacion.fecha,
-          empresaId: generada.cotizacion.empresa.id,
-          subtotalCentavos: totales.subtotalCentavos,
-          descuentoCentavos: totales.descuentoCentavos,
-          ivaCentavos: totales.ivaCentavos,
-          totalCentavos: totales.totalCentavos,
-          conversacionId,
-        })
+        almacen.registrarCotizacion(generada.cotizacion, { conversacionId, contacto })
         almacen.borrarBorrador(conversacionId)
       }
     }

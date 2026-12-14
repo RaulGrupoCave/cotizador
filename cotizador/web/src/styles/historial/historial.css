@@ -1,0 +1,156 @@
+/* Historial: lista de cotizaciones del bot y de la web (PantallaHistorial.tsx) y detalle (DetalleHistorial.tsx). */
+
+.historial {
+  --color-empresa: var(--texto);
+
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.historial__encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.historial__encabezado p,
+.historial__cuenta {
+  color: var(--texto-suave);
+  font-size: 0.9rem;
+}
+
+.historial__filtros {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.historial__filtros > :first-child {
+  grid-column: 1 / -1;
+}
+
+.historial__lista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.historial__vacio {
+  padding: 32px 0;
+  text-align: center;
+  color: var(--texto-suave);
+}
+
+.historial__olvidar {
+  align-self: center;
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: var(--texto-suave);
+  font: inherit;
+  font-size: 0.85rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.fila-historial {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-left: 5px solid var(--color-empresa);
+  border-radius: 12px;
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fila-historial:hover {
+  border-color: var(--color-empresa);
+}
+
+.fila-historial__linea {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+
+.fila-historial__total {
+  margin-left: auto;
+  white-space: nowrap;
+}
+
+.fila-historial__total,
+.fila-historial__numero {
+  font-variant-numeric: tabular-nums;
+}
+
+.fila-historial__numero {
+  font-size: 0.9rem;
+}
+
+.fila-historial__datos {
+  font-size: 0.82rem;
+  color: var(--texto-suave);
+}
+
+.etiqueta-origen {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--superficie-suave);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.etiqueta-origen--bot {
+  background: color-mix(in srgb, var(--whatsapp) 14%, transparent);
+  color: var(--whatsapp);
+}
+
+.etiqueta-origen--pendiente {
+  background: color-mix(in srgb, var(--aviso) 14%, transparent);
+  color: var(--aviso);
+}
+
+/* Cotizaciones antiguas del bot, sin cliente ni productos */
+.datos-antiguos {
+  margin: 0;
+}
+
+.datos-antiguos > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--borde);
+}
+
+.datos-antiguos dt {
+  color: var(--texto-suave);
+}
+
+.datos-antiguos dd {
+  margin: 0;
+  font-weight: 600;
+}
+
+@media (min-width: 640px) {
+  .historial__filtros {
+    grid-template-columns: 2fr 1fr 1fr;
+  }
+
+  .historial__filtros > :first-child {
+    grid-column: auto;
+  }
+}

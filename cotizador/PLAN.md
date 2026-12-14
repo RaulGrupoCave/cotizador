@@ -6,8 +6,8 @@ Bot de cotizaciones por WhatsApp (fuera del alcance original de la v1; Meta dire
 
 > El código del bot, las 4 empresas y el PDF nuevo ya están en `main` (unidos el 2026-12-11). Desde el 2026-12-11 el cotizador está separado en `web/`, `bot/` y `nucleo/` (ver AGENTS.md §3).
 
-> **Estado (2026-12-11): la app web y el bot de WhatsApp están completos para la v1. Solo falta el despliegue (Fase 7).**
-> Quedan sin marcar el historial (Fase 6) y el autocompletar clientes (Fase 2), y los puntos que dependen de una respuesta del negocio (abajo, "Por confirmar con el negocio"); ninguno impide desplegar. La PWA pasó a la v2.
+> **Estado (2026-12-14): en camino a producción (Fase 7), con las cuentas de la empresa.** La app web y el bot funcionan; el historial común (bot y web) ya se ve en la página. Después de salir: IA para interpretar los mensajes (Fase 8).
+> Quedan sin marcar duplicar una cotización del historial (Fase 6) y el autocompletar clientes (Fase 2), y los puntos que dependen de una respuesta del negocio (abajo, "Por confirmar con el negocio"); ninguno impide desplegar. La PWA pasó a la v2.
 
 ## Objetivo de la v1
 
@@ -20,12 +20,12 @@ Una app web pensada para el celular donde el usuario escoge la empresa emisora, 
         → [4. Asesor, pago y observación] → [5. Previsualización y totales]
         → [6. Generar PDF: descargar / compartir]
                                          ↓
-                                  [Historial en el dispositivo]
+                       [Historial común: cotizaciones del bot y de la web]
 ```
 
 ## Fuera de alcance en v1
 
-- Backend, base de datos en la nube, sincronización entre dispositivos.
+- Sincronización entre dispositivos de clientes y numeración. (El historial sí es común desde el 2026-12-14: usa el servidor del bot.)
 - Login / usuarios / roles.
 - Facturación electrónica (SRI).
 - Edición de la lista de precios desde la app (se editan en archivos de configuración).
@@ -111,26 +111,68 @@ Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
 
 Decisión del 2026-12-11: la v1 se publica como página web normal (se abre desde el navegador del celular). Las tareas de la PWA están en "Para la v2" al final.
 
-## Fase 6 — Historial
+## Fase 6 — Historial en la página web (bot + web)
 
-- [ ] Guardar cada cotización generada en IndexedDB (empresa, número, fecha, cliente, ítems, totales).
-- [ ] Lista de cotizaciones con búsqueda por cliente / número y filtro por empresa.
-- [ ] Volver a generar/compartir el PDF de una cotización anterior.
+Pedido del usuario (2026-12-14): la página web muestra **todas** las cotizaciones, las del bot y las de la propia página, y un **panel lateral** permite escoger entre hacer una cotización y revisar el historial. El historial común vive en el servidor del bot (SQLite).
+
+- [x] (2026-12-14) Panel lateral con **Nueva cotización** e **Historial** (en celular se abre con el botón ☰). Cambiar de sección no borra la cotización que se está llenando.
+- [x] (2026-12-14) Servidor: API del historial (`/api/cotizaciones`) para listar, ver el detalle y registrar las de la web, protegida con una clave (`CLAVE_HISTORIAL`).
+- [x] (2026-12-14) La web registra cada cotización que genera. Si no hay conexión o falta la clave, queda pendiente en el dispositivo y se sube después.
+- [x] (2026-12-14) Lista con búsqueda por cliente / número / vendedor y filtros por empresa y por origen (bot o web).
+- [x] (2026-12-14) Detalle de una cotización: ver la hoja y volver a descargar o compartir su PDF; en las del bot, enlace a la conversación de Chatwoot.
 - [ ] Duplicar una cotización como base para una nueva.
 
-**Aceptación:** las cotizaciones siguen disponibles después de cerrar y abrir la app.
+**Aceptación:** una cotización hecha por el bot y otra hecha en la web aparecen en la misma lista desde cualquier dispositivo con la clave, y se puede volver a sacar su PDF.
 
-## Fase 7 — Despliegue y entrega (lo único que falta para la v1)
+## Fase 7 — Salida a producción (en curso desde el 2026-12-14)
 
+Con las cuentas de la empresa (Raume era solo para pruebas). Camino: **WhatsApp → Meta → Chatwoot propio → bot**. Lo usan solo los vendedores y una persona revisa o interviene desde Chatwoot. Detalle de Chatwoot en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md).
+
+**Preparación**
 - [x] Unir la rama `docs/plan-chatwoot` a `main` (app web nueva + bot).
-- [ ] Definir dónde se publica la app (dominio) y dónde se aloja el bot.
-- [ ] **App web:** desplegar en hosting estático con HTTPS (Vercel, Netlify o Cloudflare Pages — por definir). HTTPS hace falta para el menú Compartir del celular.
-- [ ] **Bot:** desplegar `bot/` (hay `bot/Dockerfile`) con su `bot/.env` (ver `.env.example`), HTTPS, reinicio automático y copia de seguridad de `bot/datos/`. Pasos de Meta/Chatwoot en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md).
-- [ ] **Bot:** decidir el canal de producción (Chatwoot propio, Chatwoot Cloud con plan o Meta directo) y conectar el número real de WhatsApp. Ojo: el webhook del número de Raume hoy apunta a Chatwoot (ver MEMORY.md).
-- [ ] Probar en al menos un Android y un iPhone reales: generar el PDF y compartirlo por WhatsApp y por correo; cotización completa por el bot.
+- [x] (2026-12-14) Decidir el canal del bot: **Chatwoot propio** (hace falta bandeja para revisar, intervenir y ver el historial).
+- [ ] Definir servidor (VPS, mín. 4 GB de RAM) y dominio, a nombre de la empresa.
+- [ ] Definir el número de WhatsApp de producción.
+
+**Meta de la empresa**
+- [ ] Portafolio de la empresa con al menos 2 administradores; iniciar la verificación del negocio.
+- [ ] App nueva con el caso de uso WhatsApp, número verificado y método de pago.
+- [ ] Usuario del sistema con token sin vencimiento. Claves en un gestor de contraseñas, nunca en el repo.
+
+**Servidor**
+- [ ] Chatwoot con Docker, HTTPS y dominio fijo; usuarios para quienes revisan.
+- [ ] Bot con Docker (`bot/Dockerfile`), su `bot/.env` de producción y reinicio automático.
+- [ ] Bandeja de WhatsApp en Chatwoot con el número de producción y el bot "Cotizador" asignado.
+- [ ] Copia de seguridad diaria de Chatwoot (base y adjuntos) y de los datos del bot, con una restauración probada.
+
+**Historial (obligatorio antes de salir)**
+- [x] (2026-12-14) Ampliar el registro de cotizaciones del bot: además de número, fecha, empresa, totales y conversación, guarda el **vendedor, el cliente, los productos** y la observación.
+- [x] (2026-12-14) Consultar ese registro de forma sencilla, sin entrar al servidor: sección **Historial** de la página web (Fase 6), con enlace a la conversación de Chatwoot.
+- [ ] Comprobar que las conversaciones completas, con sus PDF, se pueden buscar y leer en Chatwoot desde la computadora y el celular.
+
+**App web**
+- [ ] Historial en producción: `CLAVE_HISTORIAL` en el `bot/.env`, `ORIGEN_WEB` con la dirección de la página y, si está en otro dominio, compilar la web con `VITE_URL_SERVIDOR`. Repartir la clave a los vendedores.
+- [ ] Desplegar en hosting estático con HTTPS (Vercel, Netlify o Cloudflare Pages, por definir). HTTPS hace falta para el menú Compartir del celular.
+
+**Pruebas y entrega**
+- [ ] Cotización completa por el bot desde el celular de un vendedor, con el PDF correcto.
+- [ ] Una persona interviene desde Chatwoot: el bot se calla, la respuesta llega a WhatsApp y después el bot vuelve a atender.
+- [ ] Probar la app web en al menos un Android y un iPhone reales: generar el PDF y compartirlo por WhatsApp y por correo.
 - [ ] README con instrucciones de uso, cómo agregar una empresa y cómo actualizar precios (hoy `README.md` es el de la plantilla de Vite).
 
-**Aceptación:** URL pública con HTTPS donde los usuarios del grupo generan cotizaciones, y el bot responde en el número de WhatsApp de producción.
+**Aceptación:** URL pública con HTTPS donde los usuarios del grupo generan cotizaciones; el bot responde en el número de producción; y quien revisa puede ver, sin ayuda técnica, qué cotizó el bot, para quién y con qué conversación.
+
+## Fase 8 — IA para interpretar los mensajes (después de salir a producción)
+
+Objetivo: que haya los menos fallos posibles al armar las cotizaciones. Reglas en AGENTS.md §4 "Producción e historial".
+
+- [ ] Juntar del historial los mensajes reales que el bot entendió mal, para usarlos como casos de prueba (sin datos reales de clientes en el repo).
+- [ ] Elegir el modelo y proveedor, estimar el costo mensual y aprobar qué datos se le envían.
+- [ ] La IA convierte el mensaje en productos, cantidades y datos; el código los valida contra la lista de precios.
+- [ ] Si la IA falla, tarda o no está segura: usar la interpretación por reglas o preguntar al vendedor.
+- [ ] Guardar en el historial qué interpretó la IA, para poder revisar los errores.
+
+**Aceptación:** con los mismos casos de prueba, comete menos errores que la interpretación por reglas y nunca cotiza un producto o precio que no está en la lista.
 
 ## Por confirmar con el negocio (no impide desplegar)
 
@@ -142,4 +184,4 @@ Decisión del 2026-12-11: la v1 se publica como página web normal (se abre desd
 ## Para la v2
 
 - PWA (antes Fase 5): `vite-plugin-pwa` (manifest + service worker, `registerType: 'autoUpdate'`); íconos 192×192, 512×512, maskable, `apple-touch-icon` 180×180 y favicon; metas para iOS; funcionamiento sin conexión (precache de la app, logos y fuentes); aviso "Instalar app" en Android e instrucciones para iPhone. Aceptación: se agrega al inicio, abre a pantalla completa y genera un PDF en modo avión.
-- Servidor para la app web: numeración e historial compartidos entre dispositivos.
+- Servidor para la app web: numeración compartida entre dispositivos.

@@ -7,6 +7,10 @@ import { interpretarCliente, responder, type AsesorBot, type Borrador } from './
 import { numeroWhatsapp } from './cotizar'
 import { calcularFirma, firmaValida, mismoTexto } from './firma'
 import { createHmac } from 'node:crypto'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
 import { cargarCatalogos, leerListaProductos, obtenerProductos } from './catalogo'
 import { cantidadDe, catalogoDe, interpretarPedidos } from './interpretar'
 import { aFormatoWhatsApp, conversacionDeWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
@@ -364,6 +368,36 @@ describe('almacén', () => {
     expect(almacen.leerBorrador(5)).toBeNull()
     almacen.cerrar()
   })
+
+  it('amplía una base anterior sin perder sus cotizaciones', () => {
+    const carpeta = mkdtempSync(join(tmpdir(), 'cotizador-'))
+    try {
+      const vieja = new DatabaseSync(join(carpeta, 'cotizador.db'))
+      vieja.exec(`
+        CREATE TABLE cotizaciones (
+          numero TEXT PRIMARY KEY, fecha TEXT NOT NULL, empresa TEXT NOT NULL,
+          subtotal INTEGER NOT NULL, descuento INTEGER NOT NULL, iva INTEGER NOT NULL, total INTEGER NOT NULL,
+          conversacion INTEGER NOT NULL
+        );
+        INSERT INTO cotizaciones VALUES ('DP-W-000001', '2026-12-10T15:00:00.000Z', 'duoprint', 1000, 0, 150, 1150, 7);
+      `)
+      vieja.close()
+
+      abrirAlmacen(carpeta).cerrar()
+      const almacen = abrirAlmacen(carpeta) // abrir otra vez no vuelve a agregar las columnas
+      expect(almacen.leerCotizacion('DP-W-000001')).toMatchObject({
+        empresaId: 'duoprint',
+        conversacionId: 7,
+        totalCentavos: 1150,
+        vendedor: null,
+        cliente: null,
+        productos: [],
+      })
+      almacen.cerrar()
+    } finally {
+      rmSync(carpeta, { recursive: true, force: true })
+    }
+  })
 })
 
 describe('procesarEvento (Chatwoot simulado)', () => {
@@ -390,7 +424,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     const mensajero = crearMensajero()
     const ejecutivo = { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' }
     const deps = { almacen, mensajero, carpetaPublica: CARPETA_PUBLICA, ejecutivo }
-    const mensajes = ['2', '2 servicio de instalación', 'listo', 'no', 'Entrega en 5 días', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito`, 'María Asesora', 'maria@prueba.ec', 'si']
+    const mensajes = ['2', '2 servicio de instalación', 'listo', 'Incluye materiales', 'Entrega en 5 días', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito\ncompras@prueba.ec`, 'María Asesora', 'maria@prueba.ec', 'si']
     const deContacto = { sender: { id: 9, type: 'contact' } }
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m, deContacto), deps)
 
@@ -402,6 +436,23 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-')
     expect(nombre).toBe('Cotizacion-DuoPrint-DP-W-000001-Comercial-de-Prueba-S-A.pdf')
     expect(almacen.leerBorrador(77)).toBeNull()
+
+    // Historial: qué se cotizó, quién y para quién.
+    const registro = almacen.leerCotizacion('DP-W-000001')!
+    expect(registro).toMatchObject({
+      empresaId: 'duoprint',
+      conversacionId: 77,
+      contacto: 'cw:9',
+      vendedor: { nombre: 'María Asesora', correo: 'maria@prueba.ec' },
+      cliente: { nombre: 'Comercial de Prueba S.A.', identificacion: RUC_PRUEBA, direccion: 'Quito', correo: 'compras@prueba.ec' },
+      observacion: 'Entrega en 5 días',
+    })
+    expect(registro.productos).toHaveLength(1)
+    const [producto] = registro.productos
+    expect(producto).toMatchObject({ cantidad: 2, descripcion: 'Incluye materiales' })
+    expect(producto.nombre).toMatch(/instalaci[oó]n/i)
+    expect(producto.subtotalCentavos).toBe(producto.precioUnitarioCentavos * 2)
+    expect(registro.subtotalCentavos).toBe(producto.subtotalCentavos)
 
     // Otra conversación del mismo contacto: ya no pregunta los datos del asesor.
     const otra = ['1', '1 visita técnica', 'listo', 'no', 'no', 'Cliente Prueba\nconsumidor final\nQuito']
@@ -435,6 +486,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(2) // un reintento
     expect(mensajero.pasarAHumano).toHaveBeenCalledTimes(1)
     expect(almacen.leerBorrador(77)?.paso).toBe('confirmar')
+    expect(almacen.leerCotizacion('DC-W-000001')).toBeNull() // no se envió: no queda en el historial
     almacen.cerrar()
   })
 })

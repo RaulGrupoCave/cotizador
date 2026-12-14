@@ -16,6 +16,9 @@
 @import './componentes/mensajes.css';
 @import './componentes/logo-empresa.css';
 
+/* Panel lateral y menú de celular (src/features/navegacion) */
+@import './navegacion/panel-lateral.css';
+
 /* Pantalla: selección de empresa (src/features/empresa) */
 @import './empresa/seleccion-empresa.css';
 
@@ -28,3 +31,6 @@
 @import './items/buscador.css';
 @import './items/productos.css';
 @import './items/resumen-precios.css';
+
+/* Pantalla: historial (src/features/historial) */
+@import './historial/historial.css';

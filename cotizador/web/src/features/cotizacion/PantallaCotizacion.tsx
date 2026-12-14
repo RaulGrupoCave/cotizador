@@ -5,6 +5,7 @@ import { IVA_PORCENTAJE } from '@cotizador/nucleo/config/impuestos'
 import { obtenerProductos } from '../../config/precios'
 import { calcularCotizacion } from '@cotizador/nucleo/domain/calculos'
 import { armarCotizacion } from '@cotizador/nucleo/domain/cotizacion'
+import { guardarComo } from '@cotizador/nucleo/domain/historial'
 import type { Cliente, CotizacionLista, Ejecutivo, Empresa } from '@cotizador/nucleo/domain/tipos'
 import { validarCliente, validarDatosCotizacion } from '@cotizador/nucleo/domain/validaciones'
 import { guardarAsesor, leerAsesor } from '../../storage/preferencias'
@@ -17,6 +18,7 @@ import {
   type EntradaProducto,
   type EntradasProductos,
 } from '../items/entradas'
+import { nuevoIdCotizacion, registrarEnHistorial } from '../../storage/historial'
 import { siguienteNumero } from '../../storage/numeracion'
 import { CardPrevisualizacion } from './CardPrevisualizacion'
 import { VistaCotizacionGenerada } from './VistaCotizacionGenerada'
@@ -25,11 +27,12 @@ interface Props {
   empresa: Empresa
   onCambiarEmpresa: () => void
   onNuevaCotizacion: () => void
+  onAbrirHistorial: () => void
 }
 
 const CLIENTE_VACIO: Cliente = { nombre: '', direccion: '', identificacion: '' }
 
-export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacion }: Props) {
+export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacion, onAbrirHistorial }: Props) {
   const productos = obtenerProductos(empresa.id)
 
   const [cliente, setCliente] = useState<Cliente>(CLIENTE_VACIO)
@@ -43,6 +46,8 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
   const [fecha] = useState(() => new Date())
   /** Número asignado al generar; se conserva si se vuelve a editar y generar. */
   const [numero, setNumero] = useState<string | null>(null)
+  /** Identificador en el historial; también se conserva al editar, para que no salga repetida. */
+  const [idHistorial] = useState(nuevoIdCotizacion)
   /** Cotización generada: cuando existe, solo se muestra la vista final con los botones de envío. */
   const [generada, setGenerada] = useState<CotizacionLista | null>(null)
 
@@ -101,7 +106,9 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
     const numeroAsignado = numero ?? siguienteNumero(empresa)
     setNumero(numeroAsignado)
     guardarAsesor(ejecutivo)
-    setGenerada(armarCotizacion({ ...datos, numero: numeroAsignado, fecha: new Date() }))
+    const lista = armarCotizacion({ ...datos, numero: numeroAsignado, fecha: new Date() })
+    setGenerada(lista)
+    registrarEnHistorial(guardarComo('web', idHistorial, lista))
     window.scrollTo(0, 0)
   }
 
@@ -131,7 +138,13 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
       </header>
 
       {generada ? (
-        <VistaCotizacionGenerada cotizacion={generada} onEditar={editar} onNueva={onNuevaCotizacion} />
+        <VistaCotizacionGenerada
+          cotizacion={generada}
+          idHistorial={idHistorial}
+          onEditar={editar}
+          onNueva={onNuevaCotizacion}
+          onAbrirHistorial={onAbrirHistorial}
+        />
       ) : (
         <>
           <CardCliente

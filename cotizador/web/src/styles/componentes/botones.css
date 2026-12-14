@@ -15,6 +15,20 @@
   border: 2px solid var(--texto);
 }
 
+.boton:disabled {
+  opacity: 0.55;
+  cursor: progress;
+}
+
+/* Un enlace con forma de botón */
+.boton--enlace {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+
 .boton--principal {
   width: 100%;
   min-height: 54px;

@@ -102,3 +102,9 @@
     font-size: 0.95rem;
   }
 }
+
+.estado-guardado {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+  text-align: center;
+}

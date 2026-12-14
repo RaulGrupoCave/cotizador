@@ -13,11 +13,13 @@ Aplicación web para **generar cotizaciones en PDF**. Un usuario:
 4. **Ingresa sus datos de asesor** (nombre, correo, teléfono), la forma de pago y una **observación** general opcional; el asesor se recuerda en el dispositivo.
 5. **Revisa la previsualización y genera/descarga/comparte el PDF** de la cotización con los datos y precios de esa empresa.
 
-Además hay un **bot de WhatsApp** (`bot/`) que arma la misma cotización conversando paso a paso y envía **el mismo PDF**. Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
+Además hay un **bot de WhatsApp** (`bot/`) que arma la misma cotización conversando paso a paso y envía **el mismo PDF**. Lo usan **solo los vendedores** del grupo; una persona revisa las conversaciones en Chatwoot e interviene si hace falta. Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
 
 La app debe poder **instalarse como ícono en la pantalla de inicio del celular** (PWA) y usarse desde ahí como si fuera una app nativa. El uso principal es desde el teléfono.
 
 Esta es la **versión 1 (v1)**: el objetivo es que funcione de punta a punta de forma simple. Nada de sobre-ingeniería.
+
+**Estado (2026-12-14): en camino a producción** (PLAN.md, Fase 7), con las cuentas de la empresa. Ver las reglas en §4 "Producción e historial".
 
 ## 2. Stack técnico
 
@@ -28,8 +30,8 @@ Esta es la **versión 1 (v1)**: el objetivo es que funcione de punta a punta de 
 | Gestor de paquetes | **pnpm** (no usar npm ni yarn; existe `pnpm-lock.yaml`) |
 | PWA | `vite-plugin-pwa` (manifest + service worker) |
 | PDF | `jsPDF` + `jspdf-autotable`, plantilla en `nucleo/src/pdf/`; en la web se carga bajo demanda |
-| Persistencia v1 | App: local en el dispositivo (IndexedDB / localStorage), sin backend |
-| Bot de WhatsApp | `bot/`: Node 24 + `tsx`, `node:http`, SQLite (`node:sqlite`); canal Meta directo o Chatwoot |
+| Persistencia v1 | App: local en el dispositivo (localStorage); el historial de cotizaciones va al servidor del bot (`/api/cotizaciones`) |
+| Bot de WhatsApp | `bot/`: Node 24 + `tsx`, `node:http`, SQLite (`node:sqlite`). Producción: por **Chatwoot propio**; el canal Meta directo queda en el código como alternativa |
 | Lint | ESLint (`pnpm lint`) |
 
 Comandos (desde la carpeta `cotizador/`):
@@ -65,6 +67,7 @@ cotizador/
         tipos.ts         # tipos: Empresa, Cliente, Ejecutivo, ItemCotizacion, Cotizacion, CotizacionLista
         calculos.ts      # subtotal, descuentos, IVA, total (funciones puras)
         cotizacion.ts    # armarCotizacion(): cotización final (app y bot)
+        historial.ts     # tipos y validación del historial común (bot y web)
         hoja.ts          # textos de la hoja compartidos por la previsualización y el PDF
         formato.ts       # fechas (hora de Ecuador), cantidades, nombres de archivo
         validaciones.ts  # cédula / RUC Ecuador, correo, datos del asesor
@@ -87,9 +90,10 @@ cotizador/
         items/           # card 2: buscador, productos y cantidades (entradas.ts)
         asesor/          # card 3: asesor, forma de pago y observación
         cotizacion/      # pantalla, previsualización (HojaCotizacion) y vista final
-        pdf/             # compartir.ts: descargar / WhatsApp / correo
-        historial/       # cotizaciones guardadas en el dispositivo (pendiente)
-      storage/           # acceso a IndexedDB/localStorage (numeración, preferencias)
+        pdf/             # AccionesEntrega y compartir.ts: descargar / WhatsApp / correo
+        historial/       # lista y detalle de las cotizaciones del bot y de la web
+        navegacion/      # panel lateral: Nueva cotización / Historial
+      storage/           # localStorage (numeración, preferencias) e historial.ts (API del historial y pendientes de subir)
       components/        # componentes UI reutilizables (solo .tsx, sin CSS)
       styles/            # TODOS los estilos, agrupados (ver §4 "Estilos")
         main.css         # punto de entrada: importa todo en orden
@@ -98,6 +102,8 @@ cotizador/
         empresa/         # pantalla de selección de empresa
         cotizacion/      # pantalla de cotización (barra) y previsualización
         items/           # buscador, productos agregados, resumen de precios
+        navegacion/      # panel lateral y menú de celular
+        historial/       # lista y detalle del historial
   bot/                   # @cotizador/bot — bot de WhatsApp (conversación, canales, SQLite)
     .env.example         # variables: canales, EJECUTIVO_* (teléfono del asesor en el PDF)
     Dockerfile           # se construye desde cotizador/: docker build -f bot/Dockerfile .
@@ -112,6 +118,16 @@ cotizador/
 - Mantener el alcance de v1. Si algo no está en [PLAN.md](PLAN.md), proponerlo antes de implementarlo.
 - Cambios pequeños y enfocados. No reescribir archivos que no tienen que ver con la tarea.
 - Antes de dar algo por terminado: `pnpm lint`, `pnpm test` y `pnpm build` deben pasar sin errores.
+
+### Producción e historial
+- **Historial obligatorio:** siempre se tiene que poder revisar **qué hizo el bot y para quién**. Ningún cambio puede quitar o saltarse ese historial. Tiene dos partes:
+  - **Conversaciones completas** (mensajes, PDF enviados e intervenciones de personas): en Chatwoot.
+  - **Registro de cotizaciones** del bot (SQLite): número, fecha, empresa, vendedor, cliente, productos, totales y conversación de Chatwoot.
+- **Acceso fácil:** el historial se consulta desde una pantalla (sección Historial de la página web: bot y web juntos), sin entrar al servidor ni usar comandos.
+- **Intervención humana:** una persona puede leer cualquier conversación y responder desde Chatwoot. Mientras la atiende una persona, el bot no responde en esa conversación.
+- **No borrar** conversaciones ni registros, y respaldarlos a diario (base y adjuntos de Chatwoot, y datos del bot).
+- **Pruebas separadas de producción:** otro número, otro `.env` y otra base. Nunca probar con el número ni los datos de producción.
+- **IA (después de salir a producción, PLAN.md Fase 8):** solo ayuda a **interpretar** lo que escribe el vendedor. Productos, precios, cálculos y numeración salen siempre del código y de las listas; nunca de la IA. El vendedor confirma el resumen con *SÍ* antes del PDF, y si la IA falla el bot sigue con la interpretación por reglas.
 
 ### Estilos
 - **Todos los CSS viven en `web/src/styles/`**. Ni `web/src/components/` ni `web/src/features/` deben tener archivos `.css`, y los componentes **no importan CSS**.
@@ -135,9 +151,9 @@ cotizador/
 
 ### Datos del cliente
 - Validar **cédula ecuatoriana** (10 dígitos, algoritmo módulo 10) y **RUC** (13 dígitos, persona natural / sociedad privada / pública). Se acepta "Consumidor final" (`9999999999999`). Pasaporte: pendiente si el negocio lo pide.
-- Los datos personales de clientes **no se envían a ningún servidor externo** desde la app; se quedan en el dispositivo. Excepción aprobada: el bot de WhatsApp los procesa en su propio servidor.
+- Los datos personales de clientes **no se envían a ningún servidor externo**. La app solo los manda al **servidor propio** (historial común, protegido con `CLAVE_HISTORIAL`). Excepción aprobada: el bot de WhatsApp los procesa y los guarda (historial) en el servidor propio, junto con Chatwoot. Enviarlos a un proveedor de IA necesita aprobación aparte.
 - Los datos del asesor no van en el código: en la app los escribe el asesor (se guardan en el dispositivo) y en el bot salen de `EJECUTIVO_*` en `bot/.env`.
-- No registrar datos personales en `console.log`.
+- No registrar datos personales en `console.log` ni en los logs del servidor: el historial va en la base de datos, no en los logs.
 
 ### PDF
 - Un solo componente/plantilla de PDF parametrizado por empresa, **el mismo para la app y el bot**; no duplicar plantillas por empresa ni por canal.
