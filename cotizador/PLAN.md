@@ -16,8 +16,8 @@ Una app web pensada para el celular donde el usuario escoge la empresa emisora, 
 ## Flujo del usuario
 
 ```
-[Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades / descripción]
-        → [4. Asesor, pago y observación] → [5. Previsualización y totales]
+[Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades / descripción / observación]
+        → [4. Asesor y forma de pago] → [5. Previsualización y totales]
         → [6. Generar PDF: descargar / compartir]
                                          ↓
                        [Historial común: cotizaciones del bot y de la web]
@@ -87,6 +87,7 @@ Una app web pensada para el celular donde el usuario escoge la empresa emisora, 
 - [x] Nombre de archivo según AGENTS.md.
 - [x] (2026-12-10) **Nuevo diseño del PDF**, igual al del sistema del grupo, para la app y el bot: logo + datos de la empresa con el correo del asesor; franja COTIZACIÓN con el número; cliente (nombre, RUC/cédula, dirección, correo) junto a fecha de emisión, válida hasta, forma de pago y ejecutivo; tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; totales con franja TOTAL USD; pie con los datos del asesor y el nombre del cliente; franja gris con número, fecha y hora.
 - [x] (2026-12-10) App web: card 3 "Asesor y forma de pago" (nombre y correo obligatorios, se recuerda en el dispositivo; forma de pago "Contado" por defecto). Bot: usa "Contado"; el asesor lo pide en la conversación (ver abajo).
+- [x] (2026-12-14) **Formas de pago para escoger** en la web (lista desplegable) y en el bot (lista numerada), con "Otra" para escribirla.
 - [x] (2026-12-10) **Descripción** general y opcional de la cotización (app web: card 3; bot: después del correo), en el PDF debajo de los totales. *(Renombrada a **Observación** el mismo día, ver abajo.)*
 - [x] (2026-12-10) PDF y previsualización: **datos de la empresa a la derecha del logo**, a la misma altura (antes iban debajo).
 - [x] (2026-12-10) La descripción general pasa a llamarse **Observación**, y cada producto tiene su **descripción opcional** (app: campo debajo de cada producto agregado; bot: después de *LISTO*). En el PDF va debajo del nombre del producto.

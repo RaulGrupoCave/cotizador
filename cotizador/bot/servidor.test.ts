@@ -164,7 +164,7 @@ describe('conversación paso a paso', () => {
   })
 
   it('completa una cotización y pide confirmación antes de generar', () => {
-    const r = conversar('1', '2 servicio de instalación', 'listo', 'no', 'no', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito\ncompras@prueba.ec`)
+    const r = conversar('1', '2 servicio de instalación', 'listo', 'no', 'no', '1', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito\ncompras@prueba.ec`)
     expect(r.borrador?.paso).toBe('confirmar')
     expect(textoDe(r)).toContain('Asesor: Asesor Prueba (asesor@prueba.ec)')
     // Datos del cliente sin etiquetas: nombre en negrita, RUC, dirección y correo, uno por línea.
@@ -186,7 +186,7 @@ describe('conversación paso a paso', () => {
   })
 
   it('el correo va en el mismo mensaje: es opcional y se valida si se escribe', () => {
-    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no')
+    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no', '1')
     expect(textoDe(base)).toContain('Correo (si no tiene, no lo escribas)')
     const con = responder(base.borrador, 'Juan Prueba\nconsumidor final\nQuito\njuan@prueba.ec', ASESOR_PRUEBA)
     expect(con.borrador?.cliente.correo).toBe('juan@prueba.ec')
@@ -205,13 +205,43 @@ describe('conversación paso a paso', () => {
     expect(textoDe(base)).toContain('observación')
     const con = responder(base.borrador, 'Entrega en 5 días.\n\n\n\nUna persona del equipo instala.', ASESOR_PRUEBA)
     expect(con.acciones[0].tipo).toBe('texto') // "persona" aquí no pide un humano
-    expect(con.borrador?.paso).toBe('cliente')
+    expect(con.borrador?.paso).toBe('formaPago')
     expect(con.borrador?.observacion).toBe('Entrega en 5 días.\n\nUna persona del equipo instala.')
-    expect(textoDe(responder(con.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA))).toContain('Observación: Entrega en 5 días.')
+    const conPago = responder(con.borrador, '1', ASESOR_PRUEBA)
+    expect(textoDe(responder(conPago.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA))).toContain('Observación: Entrega en 5 días.')
     const sin = responder(base.borrador, 'No', ASESOR_PRUEBA)
     expect(sin.borrador?.observacion).toBeUndefined()
-    expect(textoDe(responder(sin.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA))).not.toContain('Observación:')
+    const sinPago = responder(sin.borrador, '1', ASESOR_PRUEBA)
+    expect(textoDe(responder(sinPago.borrador, 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA))).not.toContain('Observación:')
     expect(textoDe(responder(base.borrador, 'x'.repeat(700), ASESOR_PRUEBA))).toContain('muy larga')
+  })
+
+  it('pregunta la forma de pago con opciones numeradas y la muestra en el resumen', () => {
+    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no')
+    expect(base.borrador?.paso).toBe('formaPago')
+    expect(textoDe(base)).toContain('1) Contado\n2) 30% anticipo, 70% contra entrega\n3) 50% anticipo, 50% contra entrega')
+    expect(textoDe(base)).toContain('7) Transferencia bancaria\n8) Otra (escribir)')
+    const elegir = (m: string) => responder(base.borrador, m, ASESOR_PRUEBA).borrador
+    expect(elegir('3')).toMatchObject({ paso: 'cliente', formaPago: '50% anticipo, 50% contra entrega' })
+    expect(elegir('30% Anticipo, 70% Contra Entrega')?.formaPago).toBe('30% anticipo, 70% contra entrega')
+    expect(elegir('credito 60')?.formaPago).toBe('Crédito 60 días')
+    expect(elegir('transferencia')?.formaPago).toBe('Transferencia bancaria')
+    // Fuera de la lista o con varias coincidencias: vuelve a preguntar.
+    for (const m of ['0', '9', 'crédito', 'anticipo', 'crédito 3', '👍']) {
+      expect(elegir(m)).toMatchObject({ paso: 'formaPago' })
+      expect(elegir(m)?.formaPago).toBeUndefined()
+    }
+    const resumen = responder(elegir('4'), 'Juan Prueba\nconsumidor final\nQuito', ASESOR_PRUEBA)
+    expect(textoDe(resumen)).toContain('Forma de pago: Crédito 30 días')
+  })
+
+  it('forma de pago "Otra": la escribe la persona', () => {
+    const otra = conversar('1', '1 visita técnica', 'listo', 'no', 'no', '8')
+    expect(otra.borrador?.paso).toBe('formaPagoOtra')
+    expect(textoDe(responder(otra.borrador, 'x'.repeat(81), ASESOR_PRUEBA))).toContain('muy larga')
+    const escrita = responder(otra.borrador, 'Cheque a nombre de la persona encargada', ASESOR_PRUEBA)
+    expect(escrita.acciones[0].tipo).toBe('texto') // "persona" aquí no pide un humano
+    expect(escrita.borrador).toMatchObject({ paso: 'cliente', formaPago: 'Cheque a nombre de la persona encargada' })
   })
 
   it('después de LISTO ofrece una descripción por producto (opcional)', () => {
@@ -235,7 +265,7 @@ describe('conversación paso a paso', () => {
     expect(textoDe(responder(base.borrador, '7 algo', ASESOR_PRUEBA))).toContain('No hay un producto 7')
     expect(textoDe(responder(base.borrador, 'sin número', ASESOR_PRUEBA))).toContain('número del producto')
     const fin = conversar('1', '2 servicio de instalación, 1 visita técnica', 'listo', '2 en horario nocturno', 'listo',
-      'no', 'Juan Prueba\nconsumidor final\nQuito')
+      'no', '1', 'Juan Prueba\nconsumidor final\nQuito')
     expect(fin.borrador?.paso).toBe('confirmar')
     expect(textoDe(fin)).toContain('   en horario nocturno')
 
@@ -266,7 +296,7 @@ describe('conversación paso a paso', () => {
   })
 
   it('pide nombre, RUC/cédula y dirección en un solo mensaje', () => {
-    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no')
+    const base = conversar('1', '1 visita técnica', 'listo', 'no', 'no', '1')
     expect(base.borrador?.paso).toBe('cliente')
     expect(textoDe(base)).toContain('**uno por línea**')
     const datos = responder(base.borrador, `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nAv. Siempre Viva 123, Quito`, ASESOR_PRUEBA)
@@ -282,7 +312,7 @@ describe('conversación paso a paso', () => {
   })
 
   it('sin asesor guardado pide nombre y correo una vez y los devuelve para guardarlos', () => {
-    const base = conversarComo(null, '1', '1 visita técnica', 'listo', 'no', 'no', 'Juan Prueba\nconsumidor final\nQuito')
+    const base = conversarComo(null, '1', '1 visita técnica', 'listo', 'no', 'no', '1', 'Juan Prueba\nconsumidor final\nQuito')
     expect(base.borrador?.paso).toBe('asesorNombre')
     const nombre = responder(base.borrador, 'Agente María Pérez')
     expect(nombre.acciones[0].tipo).toBe('texto') // "agente" en su nombre no pide un humano
@@ -305,7 +335,7 @@ describe('conversación paso a paso', () => {
   })
 
   it('rechaza una cédula inválida y acepta consumidor final', () => {
-    const malo = conversar('1', '1 visita técnica', 'listo', 'no', 'no', 'Juan Prueba\n1234567890\nQuito')
+    const malo = conversar('1', '1 visita técnica', 'listo', 'no', 'no', '1', 'Juan Prueba\n1234567890\nQuito')
     expect(malo.borrador?.paso).toBe('cliente')
     expect(textoDe(malo)).toContain('Cédula no válida')
     const bueno = responder(malo.borrador, 'Juan Prueba\nconsumidor final\nQuito')
@@ -359,8 +389,8 @@ describe('almacén', () => {
     expect(almacen.siguienteConsecutivo('duoprint')).toBe(1)
     expect(almacen.siguienteConsecutivo('duoprint')).toBe(2)
     expect(almacen.siguienteConsecutivo('techled')).toBe(1)
-    expect(numeroWhatsapp(buscarEmpresa('duoprint')!, 2)).toBe('DP-W-000002')
-    expect(numeroWhatsapp(buscarEmpresa('duocell')!, 1)).toBe('DC-W-000001')
+    expect(numeroWhatsapp(buscarEmpresa('duoprint')!, 2)).toBe('DP-B-000002')
+    expect(numeroWhatsapp(buscarEmpresa('duocell')!, 1)).toBe('DC-B-000001')
 
     almacen.guardarBorrador(5, { paso: 'productos', items: [], cliente: {} })
     expect(almacen.leerBorrador(5)).not.toBeNull()
@@ -424,7 +454,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     const mensajero = crearMensajero()
     const ejecutivo = { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' }
     const deps = { almacen, mensajero, carpetaPublica: CARPETA_PUBLICA, ejecutivo }
-    const mensajes = ['2', '2 servicio de instalación', 'listo', 'Incluye materiales', 'Entrega en 5 días', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito\ncompras@prueba.ec`, 'María Asesora', 'maria@prueba.ec', 'si']
+    const mensajes = ['2', '2 servicio de instalación', 'listo', 'Incluye materiales', 'Entrega en 5 días', '2', `Comercial de Prueba S.A.\n${RUC_PRUEBA}\nQuito\ncompras@prueba.ec`, 'María Asesora', 'maria@prueba.ec', 'si']
     const deContacto = { sender: { id: 9, type: 'contact' } }
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m, deContacto), deps)
 
@@ -432,13 +462,13 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(1)
     const [conversacion, pie, pdf, nombre] = mensajero.enviarPdf.mock.calls[0]
     expect(conversacion).toBe(77)
-    expect(pie).toContain('DP-W-000001')
+    expect(pie).toContain('DP-B-000001')
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe('%PDF-')
-    expect(nombre).toBe('Cotizacion-DuoPrint-DP-W-000001-Comercial-de-Prueba-S-A.pdf')
+    expect(nombre).toBe('Cotizacion-DuoPrint-DP-B-000001-Comercial-de-Prueba-S-A.pdf')
     expect(almacen.leerBorrador(77)).toBeNull()
 
     // Historial: qué se cotizó, quién y para quién.
-    const registro = almacen.leerCotizacion('DP-W-000001')!
+    const registro = almacen.leerCotizacion('DP-B-000001')!
     expect(registro).toMatchObject({
       empresaId: 'duoprint',
       conversacionId: 77,
@@ -446,6 +476,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
       vendedor: { nombre: 'María Asesora', correo: 'maria@prueba.ec' },
       cliente: { nombre: 'Comercial de Prueba S.A.', identificacion: RUC_PRUEBA, direccion: 'Quito', correo: 'compras@prueba.ec' },
       observacion: 'Entrega en 5 días',
+      formaPago: '30% anticipo, 70% contra entrega',
     })
     expect(registro.productos).toHaveLength(1)
     const [producto] = registro.productos
@@ -455,7 +486,7 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     expect(registro.subtotalCentavos).toBe(producto.subtotalCentavos)
 
     // Otra conversación del mismo contacto: ya no pregunta los datos del asesor.
-    const otra = ['1', '1 visita técnica', 'listo', 'no', 'no', 'Cliente Prueba\nconsumidor final\nQuito']
+    const otra = ['1', '1 visita técnica', 'listo', 'no', 'no', '1', 'Cliente Prueba\nconsumidor final\nQuito']
     const conv78 = { ...deContacto, conversation: { id: 78, status: 'pending' } }
     for (const [i, m] of otra.entries()) await procesarEvento(evento(100 + i, m, conv78), deps)
     expect(almacen.leerBorrador(78)?.paso).toBe('confirmar')
@@ -481,12 +512,12 @@ describe('procesarEvento (Chatwoot simulado)', () => {
     mensajero.enviarPdf.mockRejectedValue(new Error('caído'))
     const deps = { almacen, mensajero, carpetaPublica: CARPETA_PUBLICA }
     almacen.guardarAsesor('conv:77', { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec' })
-    const mensajes = ['1', '1 visita técnica', 'listo', 'no', 'no', 'Cliente Prueba\nconsumidor final\nQuito', 'si']
+    const mensajes = ['1', '1 visita técnica', 'listo', 'no', 'no', '1', 'Cliente Prueba\nconsumidor final\nQuito', 'si']
     for (const [i, m] of mensajes.entries()) await procesarEvento(evento(i + 1, m), deps)
     expect(mensajero.enviarPdf).toHaveBeenCalledTimes(2) // un reintento
     expect(mensajero.pasarAHumano).toHaveBeenCalledTimes(1)
     expect(almacen.leerBorrador(77)?.paso).toBe('confirmar')
-    expect(almacen.leerCotizacion('DC-W-000001')).toBeNull() // no se envió: no queda en el historial
+    expect(almacen.leerCotizacion('DC-B-000001')).toBeNull() // no se envió: no queda en el historial
     almacen.cerrar()
   })
 })
@@ -537,7 +568,7 @@ describe('WhatsApp directo (Meta)', () => {
       pasarAHumano: vi.fn<Mensajero['pasarAHumano']>(async () => {}),
     }
     const deps = { almacen, mensajero, carpetaPublica: CARPETA_PUBLICA }
-    const textos = ['Dame una cotización de 2 servicios de instalación', '3', 'listo', 'no', 'no', 'Comercial de Prueba S.A.\nconsumidor final\nQuito', 'Asesor Prueba', 'asesor@prueba.ec', 'sí']
+    const textos = ['Dame una cotización de 2 servicios de instalación', '3', 'listo', 'no', 'no', '1', 'Comercial de Prueba S.A.\nconsumidor final\nQuito', 'Asesor Prueba', 'asesor@prueba.ec', 'sí']
     for (const [i, body] of textos.entries()) {
       for (const m of mensajesEntrantes(webhook([{ id: `wamid.${i}`, from: WA_PRUEBA, type: 'text', text: { body } }]), NUMERO_ID)) {
         await procesarMensaje(m, deps)

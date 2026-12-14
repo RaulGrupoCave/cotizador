@@ -52,3 +52,9 @@
   line-height: 1.4;
   font-family: inherit;
 }
+
+/* Lista desplegable (CampoSeleccion.tsx) */
+.campo__input--seleccion {
+  cursor: pointer;
+  text-overflow: ellipsis;
+}

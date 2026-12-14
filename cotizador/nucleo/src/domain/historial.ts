@@ -200,7 +200,7 @@ export function leerCotizacionWeb(dato: unknown): CotizacionGuardada | null {
     const numero = texto(c.numero, 40)
     exigir(/^[0-9a-f]{32}$/.test(id))
     exigir(esIdEmpresa(empresaId))
-    // Sin la marca "-W-" del bot: una cotización de la web nunca puede pasar por una del bot.
+    // Sin la marca del bot ("-B-"; antes "-W-"): una cotización de la web nunca puede pasar por una del bot.
     exigir(/^[A-Z]+-\d+$/.test(numero))
     exigir(Array.isArray(c.productos) && c.productos.length > 0 && c.productos.length <= 500)
     exigir(typeof c.ivaPorcentaje === 'number' && c.ivaPorcentaje >= 0 && c.ivaPorcentaje <= 100)

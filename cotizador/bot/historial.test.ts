@@ -62,17 +62,17 @@ describe('historial común (bot y web)', () => {
 
   it('lista juntas las del bot y las de la web, la más nueva primero', async () => {
     const { almacen, pedir } = preparar()
-    almacen.registrarCotizacion(lista('DP-W-000001', '2026-12-14T14:00:00Z'), { conversacionId: 77, contacto: 'cw:9' })
-    almacen.registrarCotizacion(lista('DP-W-000002', '2026-12-14T16:00:00Z'), { conversacionId: 78, contacto: 'cw:9' })
+    almacen.registrarCotizacion(lista('DP-B-000001', '2026-12-14T14:00:00Z'), { conversacionId: 77, contacto: 'cw:9' })
+    almacen.registrarCotizacion(lista('DP-B-000002', '2026-12-14T16:00:00Z'), { conversacionId: 78, contacto: 'cw:9' })
     expect((await pedir('POST', '', web())).estado).toBe(200)
     // Otro dispositivo con el mismo número: no se pisan.
     expect((await pedir('POST', '', web({ id: 'b'.repeat(32), fecha: '2026-12-14T13:00:00.000Z' }))).estado).toBe(200)
 
     const { cotizaciones } = (await pedir('GET')).cuerpo as { cotizaciones: ResumenCotizacion[] }
     expect(cotizaciones.map((c) => [c.numero, c.origen])).toEqual([
-      ['DP-W-000002', 'bot'],
+      ['DP-B-000002', 'bot'],
       ['DP-000001', 'web'],
-      ['DP-W-000001', 'bot'],
+      ['DP-B-000001', 'bot'],
       ['DP-000001', 'web'],
     ])
     expect(cotizaciones[0]).toMatchObject({ cliente: 'Cliente Prueba', vendedor: 'Asesor Prueba', totalCentavos: web().totalCentavos })
@@ -80,19 +80,19 @@ describe('historial común (bot y web)', () => {
 
   it('el detalle permite volver a armar la misma hoja, también en las del bot', async () => {
     const { almacen, pedir } = preparar()
-    const original = lista('DP-W-000001', '2026-12-14T14:00:00Z')
+    const original = lista('DP-B-000001', '2026-12-14T14:00:00Z')
     almacen.registrarCotizacion(original, { conversacionId: 77, contacto: 'cw:9' })
-    almacen.registrarCotizacion(lista('DP-W-000002', '2026-12-14T14:00:00Z'), { conversacionId: 593999999999, contacto: 'wa:593999999999' })
+    almacen.registrarCotizacion(lista('DP-B-000002', '2026-12-14T14:00:00Z'), { conversacionId: 593999999999, contacto: 'wa:593999999999' })
     await pedir('POST', '', web())
 
-    const delBot = (await pedir('GET', '/DP-W-000001')).cuerpo as { cotizacion: CotizacionGuardada; enlaceConversacion: string }
+    const delBot = (await pedir('GET', '/DP-B-000001')).cuerpo as { cotizacion: CotizacionGuardada; enlaceConversacion: string }
     expect(delBot.enlaceConversacion).toBe('https://chat.prueba.ec/app/accounts/1/conversations/77')
     const abierta = abrirGuardada(delBot.cotizacion)!
     expect(abierta).toEqual({ ...original, totales: abierta.totales })
     expect(original.totales).toMatchObject(abierta.totales)
 
     // Por Meta directo el id de la conversación es el teléfono: no sale del servidor.
-    expect(JSON.stringify((await pedir('GET', '/DP-W-000002')).cuerpo)).not.toContain('593999999999')
+    expect(JSON.stringify((await pedir('GET', '/DP-B-000002')).cuerpo)).not.toContain('593999999999')
     expect((await pedir('GET', `/${ID}`)).cuerpo).toEqual({ cotizacion: web(), enlaceConversacion: null })
     expect((await pedir('GET', '/NO-EXISTE')).estado).toBe(404)
   })
@@ -112,8 +112,8 @@ describe('historial común (bot y web)', () => {
       null,
       [],
       {},
-      web({ id: 'DP-W-000001' }),
-      web({ numero: 'DP-W-000009' }),
+      web({ id: 'DP-B-000001' }),
+      web({ numero: 'DP-B-000009' }),
       web({ totalCentavos: 1 }),
       web({ productos: [] }),
       web({ fecha: 'ayer' }),

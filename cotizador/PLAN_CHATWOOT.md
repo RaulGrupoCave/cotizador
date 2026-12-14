@@ -102,7 +102,7 @@ Recomendado: **Chatwoot Community Edition en un VPS propio** (sin costo de licen
 - [x] Definir qué significa "para tal empresa": ¿la **empresa cliente** (a quién se cotiza)? Entonces, ¿cómo se elige la **emisora** (DuoPrint o TechLed)? Opciones: deducirla de los productos pedidos, preguntarla, o un número de WhatsApp por empresa. → Se **deduce de los productos** pedidos; si un producto existe en las dos empresas, el bot pregunta con opciones. Una cotización = una sola empresa.
 - [x] Datos mínimos del cliente para cotizar por WhatsApp: nombre/razón social + cédula/RUC + dirección (como la app) o permitir "Consumidor final". → Igual que la app (nombre, cédula/RUC, dirección) y se acepta "CONSUMIDOR FINAL".
 - [x] ¿El bot puede aplicar **precio especial**? Recomendado: **no**; el precio especial solo lo pone un vendedor. → No (por defecto, según la recomendación).
-- [x] Numeración: el servidor tendrá su **propio consecutivo compartido**. ¿Prefijo distinto (ej. `DP-W-000001`) para no chocar con la numeración por dispositivo de la app? → Sí: `DP-W-000001` / `TL-W-000001` (por defecto, confirmar con el negocio).
+- [x] Numeración: el servidor tendrá su **propio consecutivo compartido**. ¿Prefijo distinto (ej. `DP-W-000001`) para no chocar con la numeración por dispositivo de la app? → Sí: `DP-B-000001` / `TL-B-000001` (hasta el 2026-12-14 era `-W-`) (por defecto, confirmar con el negocio).
 - [x] Proveedor de IA para interpretar mensajes (recomendado: Claude Haiku, `claude-haiku-5-5`) y aviso de privacidad para el cliente. → **Sin IA por ahora** (decisión del usuario): interpretación por palabras clave sobre la lista de precios + preguntas paso a paso.
 - [ ] Dónde se aloja el servidor (mismo VPS de Chatwoot recomendado) y su subdominio.
 

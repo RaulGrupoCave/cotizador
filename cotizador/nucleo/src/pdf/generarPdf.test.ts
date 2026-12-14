@@ -54,6 +54,12 @@ describe('generarPdfCotizacion', () => {
     expect(await textoPdf({ ...cotizacion, observacion: '' })).not.toContain('Entrega en 5 d')
   })
 
+  it('muestra completa una forma de pago larga, en varias líneas', async () => {
+    const texto = await textoPdf({ ...cotizacion, formaPago: '30% anticipo, 70% contra entrega' })
+    expect(texto).toContain('30% anticipo')
+    expect(texto).toMatch(/entrega\) Tj/)
+  })
+
   it('pone la descripción de cada producto debajo de su nombre', async () => {
     expect(await textoPdf(cotizacion)).toContain('Lona de 3 x 2 metros, full color')
   })

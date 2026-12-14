@@ -163,19 +163,19 @@ export function PantallaCotizacion({ empresa, onCambiarEmpresa, onNuevaCotizacio
             errorGeneral={intentoGenerar && sinProductos ? 'Agrega al menos un producto' : undefined}
             precioEspecial={precioEspecialTexto}
             errorPrecioEspecial={precioEspecial.error}
+            observacion={observacion}
             onCambio={cambiarProducto}
             onCambioPrecioEspecial={setPrecioEspecialTexto}
+            onCambioObservacion={setObservacion}
           />
 
           <CardAsesor
             ejecutivo={ejecutivo}
             formaPago={formaPago}
-            observacion={observacion}
             errores={erroresDatos}
             mostrarTodos={intentoGenerar}
             onCambioEjecutivo={setEjecutivo}
             onCambioFormaPago={setFormaPago}
-            onCambioObservacion={setObservacion}
           />
 
           <CardPrevisualizacion cotizacion={vistaPrevia} mensajeError={mensajeError} onGenerar={generar} />

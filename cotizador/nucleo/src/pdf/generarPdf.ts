@@ -208,15 +208,20 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
 
   const xDatos = MARGEN + anchoCliente + 10
   const anchoDato = (DERECHA - xDatos - 6) / 2
+  const altoLineaDato = 10 * 1.15 * (25.4 / 72)
   let yDatos = yBloque
+  let finDatos = yBloque
   datosCotizacion(cotizacion).forEach(([nombre, valor], i) => {
     const x = i % 2 === 0 ? xDatos : xDatos + anchoDato + 6
-    if (i % 2 === 0 && i > 0) yDatos += 13
+    if (i % 2 === 0 && i > 0) yDatos = finDatos + 7
     etiqueta(nombre, x, yDatos)
     fuente(10, 'normal', NEGRO)
-    texto(doc.splitTextToSize(seguro(valor), anchoDato)[0], x, yDatos + 5.5)
+    // Un valor largo ("30% anticipo, 70% contra entrega") ocupa varias líneas y baja lo que sigue.
+    const partes: string[] = doc.splitTextToSize(seguro(valor), anchoDato)
+    texto(partes, x, yDatos + 5.5)
+    finDatos = Math.max(finDatos, yDatos + 6 + altoLineaDato * (partes.length - 1))
   })
-  y = Math.max(finCliente, yDatos + 6) + 7
+  y = Math.max(finCliente, finDatos) + 7
 
   // 4. Tabla de productos. La descripción de cada producto va debajo de su nombre, más pequeña y en gris:
   // autoTable dibuja el nombre y aquí se reserva el alto para dibujar la descripción después (didDrawCell).

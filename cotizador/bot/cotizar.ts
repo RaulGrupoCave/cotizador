@@ -12,10 +12,11 @@ import type { Almacen } from './almacen'
 import { itemsDelBorrador, type Borrador } from './conversacion'
 
 /**
- * Marca de las cotizaciones hechas por WhatsApp: "DP-W-000001". Así no chocan con la numeración
+ * Marca de las cotizaciones hechas por WhatsApp: "DP-B-000001" (B de bot). Así no chocan con la numeración
  * por dispositivo de la app web ("DP-000001"). Decisión Fase 0, ver MEMORY.md.
+ * Hasta el 2026-12-14 la marca era "W": las cotizaciones ya enviadas conservan su número y el consecutivo sigue.
  */
-export const MARCA_WHATSAPP = 'W'
+export const MARCA_WHATSAPP = 'B'
 
 export function numeroWhatsapp(empresa: Empresa, consecutivo: number): string {
   return `${empresa.prefijoNumeracion}-${MARCA_WHATSAPP}-${String(consecutivo).padStart(6, '0')}`
@@ -68,7 +69,8 @@ export async function generarCotizacion(
     items,
     ivaPorcentaje: IVA_PORCENTAJE,
     ejecutivo,
-    formaPago: FORMA_PAGO_POR_DEFECTO,
+    // Los borradores de antes de preguntar la forma de pago no la tienen.
+    formaPago: borrador.formaPago ?? FORMA_PAGO_POR_DEFECTO,
     observacion: borrador.observacion,
     // Decisión Fase 0: el bot nunca aplica precio especial; eso lo hace un vendedor.
   })

@@ -1,3 +1,9 @@
+import {
+  FORMA_PAGO_OTRA,
+  FORMA_PAGO_POR_DEFECTO,
+  FORMAS_PAGO,
+  LARGO_MAXIMO_FORMA_PAGO,
+} from '@cotizador/nucleo/config/condiciones'
 import { buscarEmpresa, EMPRESAS } from '@cotizador/nucleo/config/empresas'
 import { IVA_PORCENTAJE } from '@cotizador/nucleo/config/impuestos'
 import { calcularCotizacion } from '@cotizador/nucleo/domain/calculos'
@@ -26,6 +32,10 @@ export type Paso =
   /** Solo para borradores de la versión anterior (antes el correo se pedía aparte). */
   | 'correo'
   | 'observacion'
+  /** Forma de pago: se elige de una lista numerada (FORMAS_PAGO). */
+  | 'formaPago'
+  /** Se eligió "Otra": la forma de pago se escribe. */
+  | 'formaPagoOtra'
   | 'asesorNombre'
   | 'asesorCorreo'
   | 'confirmar'
@@ -46,6 +56,7 @@ export interface Borrador {
   cliente: { nombre?: string; identificacion?: string; direccion?: string; correo?: string }
   /** Observación general de la cotización (opcional). */
   observacion?: string
+  formaPago?: string
   /** Asesor con el que se va a generar el PDF (el guardado del contacto o el que acaba de escribir). */
   asesor?: AsesorBot
   /** Nombre del asesor mientras se pide su correo. */
@@ -128,7 +139,7 @@ const PALABRAS_MIS_DATOS = ['mis datos', 'cambiar mis datos', 'cambiar datos', '
  * Pasos donde se escribe texto libre: ahí "persona", "agente"… dentro de una frase no piden un humano
  * (solo el mensaje "ASESOR" a secas). En los datos del asesor, nunca.
  */
-const PASOS_TEXTO_LIBRE: Paso[] = ['descripciones', 'cliente', 'observacion', 'asesorNombre', 'asesorCorreo']
+const PASOS_TEXTO_LIBRE: Paso[] = ['descripciones', 'cliente', 'observacion', 'formaPagoOtra', 'asesorNombre', 'asesorCorreo']
 /** Pasos de versiones anteriores del bot que pueden quedar guardados en borradores abiertos. */
 const PASOS_ANTERIORES: Record<string, Paso> = {
   nombre: 'cliente',
@@ -196,6 +207,17 @@ function empresaElegida(m: string): IdEmpresa | undefined {
   const sinEspacios = m.replace(/ /g, '')
   const encontradas = EMPRESAS.filter((e) => sinEspacios.includes(normalizar(e.nombreComercial).replace(/[^a-z0-9]/g, '')))
   return encontradas.length === 1 ? encontradas[0].id : undefined
+}
+
+/** Opciones de forma de pago tal como se numeran en el mensaje; la última es "Otra (escribir)". */
+const OPCIONES_FORMA_PAGO = [...FORMAS_PAGO, FORMA_PAGO_OTRA]
+
+/** "4", "crédito 30 días", "transferencia" → la opción; si no coincide con una sola, undefined. */
+function formaPagoElegida(m: string): string | undefined {
+  if (/^\d+$/.test(m)) return OPCIONES_FORMA_PAGO[Number(m) - 1]
+  if (!m) return undefined
+  const encontradas = OPCIONES_FORMA_PAGO.filter((o) => ` ${limpio(o)} `.includes(` ${m} `))
+  return encontradas.length === 1 ? encontradas[0] : undefined
 }
 
 /** Ejemplo de pedido con dos productos de nombre corto de la lista: "2 servicio de instalación, 1 letrero híbrido". */
@@ -372,6 +394,7 @@ function resumen(borrador: Borrador): string {
     `${correo ?? 'sin correo'}`,
     ...(borrador.observacion ? ['', `Observación: ${borrador.observacion}`] : []),
     '',
+    `Forma de pago: ${borrador.formaPago ?? FORMA_PAGO_POR_DEFECTO}`,
     `Asesor: ${borrador.asesor ? `${borrador.asesor.nombre} (${borrador.asesor.correo})` : 'sin datos'}`,
     '',
     'Responde **SÍ** para generar el PDF, o **CANCELAR**. Escribe **MIS DATOS** para cambiar los datos del asesor.',
@@ -417,6 +440,14 @@ function preguntaSiguiente(borrador: Borrador): string {
         '¿Quieres agregar una **observación** a la cotización? Por ejemplo: tiempo de entrega o condiciones del trabajo.',
         'Escríbela en un solo mensaje, o responde **NO** para seguir sin observación.',
       ].join('\n')
+    case 'formaPago':
+      return [
+        '¿Cuál es la **forma de pago**?',
+        ...OPCIONES_FORMA_PAGO.map((o, i) => `${i + 1}) ${o}`),
+        'Responde con el **número**.',
+      ].join('\n')
+    case 'formaPagoOtra':
+      return 'Escribe la forma de pago, por ejemplo: *Crédito 15 días*.'
     case 'asesorNombre':
       return 'Ahora tus datos de asesor, para el PDF. ¿Cuál es tu nombre? (solo te lo pido una vez)'
     case 'asesorCorreo':
@@ -722,6 +753,34 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
         if (observacion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
         borrador.observacion = observacion
       }
+      borrador.paso = 'formaPago'
+      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'formaPago': {
+      const elegida = formaPagoElegida(m)
+      if (!elegida) {
+        return { borrador, acciones: [texto(`No reconocí esa forma de pago.\n\n${preguntaSiguiente(borrador)}`)] }
+      }
+      if (elegida === FORMA_PAGO_OTRA) {
+        borrador.paso = 'formaPagoOtra'
+      } else {
+        borrador.formaPago = elegida
+        borrador.paso = 'cliente'
+      }
+      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'formaPagoOtra': {
+      const formaPago = mensaje.trim().replace(/\s+/g, ' ')
+      if (formaPago.length > LARGO_MAXIMO_FORMA_PAGO) {
+        return {
+          borrador,
+          acciones: [texto(`La forma de pago es muy larga (máximo ${LARGO_MAXIMO_FORMA_PAGO} caracteres). Escríbela más corta.`)],
+        }
+      }
+      if (formaPago.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      borrador.formaPago = formaPago
       borrador.paso = 'cliente'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
     }

@@ -9,8 +9,8 @@ Aplicación web para **generar cotizaciones en PDF**. Un usuario:
 
 1. **Escoge la empresa** que emite la cotización. Son 4: **Duocell, DuoPrint, Positronics y TechLed**; cada una tiene su propio logo, datos, color y lista de precios.
 2. **Ingresa los datos del cliente**: nombre / razón social, cédula o RUC, dirección y correo (opcional).
-3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad y una **descripción opcional por producto**) y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
-4. **Ingresa sus datos de asesor** (nombre, correo, teléfono), la forma de pago y una **observación** general opcional; el asesor se recuerda en el dispositivo.
+3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad y una **descripción opcional por producto**), una **observación** general opcional y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
+4. **Ingresa sus datos de asesor** (nombre, correo, teléfono) y la forma de pago; el asesor se recuerda en el dispositivo.
 5. **Revisa la previsualización y genera/descarga/comparte el PDF** de la cotización con los datos y precios de esa empresa.
 
 Además hay un **bot de WhatsApp** (`bot/`) que arma la misma cotización conversando paso a paso y envía **el mismo PDF**. Lo usan **solo los vendedores** del grupo; una persona revisa las conversaciones en Chatwoot e interviene si hace falta. Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
@@ -60,7 +60,7 @@ cotizador/
     src/
       config/
         empresas.ts      # catálogo de empresas emisoras (datos, web, logo, colores, validez)
-        condiciones.ts   # forma de pago por defecto
+        condiciones.ts   # formas de pago que se pueden escoger (web y bot)
         impuestos.ts     # % de IVA
         precios/         # listas/lista_producto_<empresa>.csv (una por empresa) + leerLista.ts
       domain/
@@ -87,8 +87,8 @@ cotizador/
       features/
         empresa/         # pantalla de selección de empresa
         cliente/         # card 1: datos del cliente
-        items/           # card 2: buscador, productos y cantidades (entradas.ts)
-        asesor/          # card 3: asesor, forma de pago y observación
+        items/           # card 2: buscador, productos, cantidades y observación (entradas.ts)
+        asesor/          # card 3: asesor y forma de pago
         cotizacion/      # pantalla, previsualización (HojaCotizacion) y vista final
         pdf/             # AccionesEntrega y compartir.ts: descargar / WhatsApp / correo
         historial/       # lista y detalle de las cotizaciones del bot y de la web
