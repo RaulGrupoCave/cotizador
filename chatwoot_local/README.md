@@ -13,7 +13,7 @@ Cómo se instaló, qué se ajustó y qué falta: [plan-chatwoot-selfhost.md](pla
 |---|---|
 | `docker-compose.yml` | Chatwoot (rails + sidekiq), Postgres y Redis. Solo publica `127.0.0.1:3000`. |
 | `.env` | Claves y configuración. **No se sube a git.** Plantilla: `.env.example`. |
-| `reconectar-meta.rb` | Vuelve a apuntar el webhook del número de prueba de Meta a este Chatwoot y pone al bot "Cotizador" en esa bandeja. |
+| `reconectar-meta.rb` | Vuelve a apuntar el webhook del número de prueba de Meta a este Chatwoot. No cambia el bot de la bandeja: muestra cuál tiene. |
 
 ## Uso (PowerShell, dentro de esta carpeta)
 
