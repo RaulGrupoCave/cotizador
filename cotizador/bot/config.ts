@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import type { Ejecutivo } from '@cotizador/nucleo/domain/tipos'
 import { CARPETA_PUBLICA } from '@cotizador/nucleo/disco'
+import type { ConfigIA } from './ia'
 
 // Configuración del servidor desde variables de entorno (bot/.env en local).
 // Nunca escribir claves en el código: ver bot/.env.example.
@@ -39,6 +40,8 @@ export interface ConfigWhatsapp {
 export interface Config {
   chatwoot?: ConfigChatwoot
   whatsapp?: ConfigWhatsapp
+  /** IA que interpreta los mensajes. Sin ANTHROPIC_API_KEY queda desactivada. */
+  ia?: ConfigIA
   puerto: number
   /** Historial para la página web (/api/cotizaciones). Sin CLAVE_HISTORIAL queda desactivado. */
   claveHistorial?: string
@@ -102,6 +105,11 @@ function leerClaveHistorial(): string | undefined {
   return clave
 }
 
+export function leerIA(): ConfigIA | undefined {
+  const clave = opcional('ANTHROPIC_API_KEY')
+  return clave ? { clave, modelo: opcional('MODELO_IA') ?? 'claude-haiku-5-5' } : undefined
+}
+
 /** Datos del asesor desde EJECUTIVO_NOMBRE / EJECUTIVO_CORREO / EJECUTIVO_TELEFONO (opcionales). */
 export function leerEjecutivo(): Ejecutivo {
   return {
@@ -120,6 +128,7 @@ export function leerConfig(): Config {
   return {
     chatwoot,
     whatsapp,
+    ia: leerIA(),
     puerto: Number(process.env.PUERTO) || 3001,
     claveHistorial: leerClaveHistorial(),
     origenesWeb: (opcional('ORIGEN_WEB') ?? '')

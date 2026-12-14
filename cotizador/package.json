@@ -12,6 +12,7 @@
     "servidor": "pnpm --filter @cotizador/bot servidor",
     "servidor:dev": "pnpm --filter @cotizador/bot servidor:dev",
     "bot:probar": "pnpm --filter @cotizador/bot probar",
+    "bot:probar-ia": "pnpm --filter @cotizador/bot probar-ia",
     "bot:conectar-meta": "pnpm --filter @cotizador/bot conectar-meta"
   },
   "devDependencies": {

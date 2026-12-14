@@ -6,6 +6,7 @@ import { cargarCatalogos } from './catalogo'
 import { leerConfig } from './config'
 import { firmaValida, mismoTexto } from './firma'
 import { atenderHistorial, RUTA_HISTORIAL } from './historial'
+import { crearInterpreteIA } from './ia'
 import { crearClienteWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
 
 // Servidor del bot de cotizaciones por WhatsApp. Ver PLAN_CHATWOOT.md.
@@ -22,6 +23,8 @@ for (const { empresaId, productos } of cargarCatalogos()) console.log(`[bot] Lis
 const config = leerConfig()
 const almacen = abrirAlmacen(config.carpetaDatos)
 const registrarError = (mensaje: string) => console.error(`[bot] ${mensaje}`)
+
+const interprete = config.ia && crearInterpreteIA(config.ia)
 
 const chatwoot = config.chatwoot && {
   config: config.chatwoot,
@@ -95,7 +98,7 @@ async function atenderWhatsapp(req: IncomingMessage, res: ServerResponse, url: U
   for (const mensaje of mensajesEntrantes(evento, whatsapp.config.numeroId)) {
     console.log(`[bot] WhatsApp: mensaje recibido de ${etiquetaConversacion(mensaje.conversacionId)}`)
     whatsapp.encolar(mensaje.conversacionId, () =>
-      procesarMensaje(mensaje, { almacen, mensajero: whatsapp.mensajero, carpetaPublica: config.carpetaPublica, ejecutivo: config.ejecutivo, registrarError }),
+      procesarMensaje(mensaje, { almacen, mensajero: whatsapp.mensajero, carpetaPublica: config.carpetaPublica, ejecutivo: config.ejecutivo, interprete, registrarError }),
     )
   }
 }
@@ -122,7 +125,7 @@ async function atenderChatwoot(req: IncomingMessage, res: ServerResponse, ruta: 
   const conversacionId = evento.conversation?.id
   if (typeof conversacionId === 'number') {
     chatwoot.encolar(conversacionId, () =>
-      procesarEvento(evento, { almacen, mensajero: chatwoot.mensajero, carpetaPublica: config.carpetaPublica, ejecutivo: config.ejecutivo, registrarError }),
+      procesarEvento(evento, { almacen, mensajero: chatwoot.mensajero, carpetaPublica: config.carpetaPublica, ejecutivo: config.ejecutivo, interprete, registrarError }),
     )
   }
 }
@@ -161,7 +164,7 @@ async function atenderApi(req: IncomingMessage, res: ServerResponse, ruta: strin
 const servidor = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost')
   const ruta = url.pathname
-  if (req.method === 'GET' && ruta === '/salud') return responderJson(res, 200, { ok: true })
+  if (req.method === 'GET' && ruta === '/salud') return responderJson(res, 200, { ok: true, ia: config.ia?.modelo ?? null })
   if (ruta === '/webhooks/whatsapp') return atenderWhatsapp(req, res, url)
   if (ruta === RUTA_HISTORIAL || ruta.startsWith(`${RUTA_HISTORIAL}/`)) return atenderApi(req, res, ruta)
   const prefijoChatwoot = '/webhooks/chatwoot'
@@ -172,6 +175,7 @@ const servidor = createServer(async (req, res) => {
 servidor.listen(config.puerto, () => {
   const canales = [whatsapp && 'WhatsApp (Meta)', chatwoot && 'Chatwoot'].filter(Boolean).join(' y ')
   if (!config.claveHistorial) console.log('[bot] Historial de la página web desactivado: falta CLAVE_HISTORIAL en bot/.env')
+  console.log(config.ia ? `[bot] IA: ${config.ia.modelo}` : '[bot] IA desactivada: falta ANTHROPIC_API_KEY en bot/.env')
   console.log(`[bot] Escuchando en el puerto ${config.puerto} — canales: ${canales}`)
 })
 

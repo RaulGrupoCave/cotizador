@@ -8,10 +8,13 @@
     "servidor": "tsx index.ts",
     "servidor:dev": "tsx watch index.ts",
     "probar": "tsx probar.ts",
+    "probar-ia": "tsx probar-ia.ts",
     "conectar-meta": "tsx conectar-webhook-meta.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
     "@cotizador/nucleo": "workspace:*",
-    "tsx": "^4.23.15"
+    "tsx": "^4.23.15",
+    "zod": "^4.6.7"
   }
 }

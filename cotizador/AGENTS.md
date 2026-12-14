@@ -31,7 +31,7 @@ Esta es la **versión 1 (v1)**: el objetivo es que funcione de punta a punta de 
 | PWA | `vite-plugin-pwa` (manifest + service worker) |
 | PDF | `jsPDF` + `jspdf-autotable`, plantilla en `nucleo/src/pdf/`; en la web se carga bajo demanda |
 | Persistencia v1 | App: local en el dispositivo (localStorage); el historial de cotizaciones va al servidor del bot (`/api/cotizaciones`) |
-| Bot de WhatsApp | `bot/`: Node 24 + `tsx`, `node:http`, SQLite (`node:sqlite`). Producción: por **Chatwoot propio**; el canal Meta directo queda en el código como alternativa |
+| Bot de WhatsApp | `bot/`: Node 24 + `tsx`, `node:http`, SQLite (`node:sqlite`), IA con `@anthropic-ai/sdk`. Producción: por **Chatwoot propio**; el canal Meta directo queda en el código como alternativa |
 | Lint | ESLint (`pnpm lint`) |
 
 Comandos (desde la carpeta `cotizador/`):
@@ -45,6 +45,7 @@ pnpm test
 pnpm preview
 pnpm servidor      # bot de WhatsApp (necesita bot/.env)
 pnpm bot:probar    # simulador del bot en la consola
+pnpm bot:probar-ia # mide la IA real con mensajes inventados (gasta saldo)
 pnpm bot:conectar-meta <url>  # apunta el webhook de un número de Meta al bot
 ```
 
@@ -128,7 +129,7 @@ cotizador/
 - **Intervención humana:** una persona puede leer cualquier conversación y responder desde Chatwoot. Mientras la atiende una persona, el bot no responde en esa conversación.
 - **No borrar** conversaciones ni registros, y respaldarlos a diario (base y adjuntos de Chatwoot, y datos del bot).
 - **Pruebas separadas de producción:** otro número, otro `.env` y otra base. Nunca probar con el número ni los datos de producción.
-- **IA (después de salir a producción, PLAN.md Fase 8):** solo ayuda a **interpretar** lo que escribe el vendedor. Productos, precios, cálculos y numeración salen siempre del código y de las listas; nunca de la IA. El vendedor confirma el resumen con *SÍ* antes del PDF, y si la IA falla el bot sigue con la interpretación por reglas.
+- **IA (Haiku 5.5, `bot/ia.ts` y `bot/agente.ts`):** solo ayuda a **interpretar** lo que escribe el vendedor. Productos, precios, cálculos y numeración salen siempre del código y de las listas; nunca de la IA. El vendedor confirma el resumen con *SÍ* antes del PDF, y si la IA falla el bot sigue con la interpretación por reglas.
 
 ### Estilos
 - **Todos los CSS viven en `web/src/styles/`**. Ni `web/src/components/` ni `web/src/features/` deben tener archivos `.css`, y los componentes **no importan CSS**.
@@ -152,7 +153,7 @@ cotizador/
 
 ### Datos del cliente
 - Validar **cédula ecuatoriana** (10 dígitos, algoritmo módulo 10) y **RUC** (13 dígitos, persona natural / sociedad privada / pública). Se acepta "Consumidor final" (`9999999999999`). Pasaporte: pendiente si el negocio lo pide.
-- Los datos personales de clientes **no se envían a ningún servidor externo**. La app solo los manda al **servidor propio** (historial común, protegido con `CLAVE_HISTORIAL`). Excepción aprobada: el bot de WhatsApp los procesa y los guarda (historial) en el servidor propio, junto con Chatwoot. Enviarlos a un proveedor de IA necesita aprobación aparte.
+- Los datos personales de clientes **no se envían a ningún servidor externo**. La app solo los manda al **servidor propio** (historial común, protegido con `CLAVE_HISTORIAL`). Excepción aprobada: el bot de WhatsApp los procesa y los guarda (historial) en el servidor propio, junto con Chatwoot. A la IA (Anthropic) solo le llegan el nombre y la dirección, si van en el mensaje; cédula/RUC, teléfonos y correos se tapan antes (`taparDatos()`). Enviar algo más necesita aprobación aparte.
 - Los datos del asesor no van en el código: en la app los escribe el asesor (se guardan en el dispositivo) y en el bot salen de `EJECUTIVO_*` en `bot/.env`.
 - No registrar datos personales en `console.log` ni en los logs del servidor: el historial va en la base de datos, no en los logs.
 

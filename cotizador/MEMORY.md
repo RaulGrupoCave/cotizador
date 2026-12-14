@@ -87,6 +87,10 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 | 2026-12-14 | **Bot: teléfono y términos** ([Plan-bot.md](Plan-bot.md)). Los dos son opcionales. Un celular y una cédula tienen 10 dígitos: con etiqueta ("Tel:", "Cel:", "RUC:") manda la etiqueta; sin ella, la identificación es el número que pasa la validación (si pasan los dos, el primero) y el otro es el teléfono. Un solo número de 10 dígitos siempre se toma como identificación. |
 | 2026-12-14 | **Bot: fechas solo si se pide** (decisión del usuario): no las pregunta; el resumen muestra emisión y validez, y *FECHAS* las cambia (`dd/mm/aaaa`; una fecha sola sin etiqueta es la validez). |
 | 2026-12-14 | Al publicar, reiniciar el bot **antes** que la web: con el código viejo el historial descarta teléfono, términos y fecha de emisión. |
+| 2026-12-14 | **IA en el bot con Haiku 5.5** (pedido del usuario; se adelanta a la salida a producción, cambia "IA después de producción"). Objetivo: que el vendedor escriba rápido y como le salga, incluso todo en un mensaje. `bot/ia.ts` consulta a Claude y `bot/agente.ts` decide cuándo consultarla, valida cada dato y lo aplica. Se enciende con `ANTHROPIC_API_KEY` en `bot/.env` (clave propia, no la de soporte; `MODELO_IA` cambia el modelo). Sin clave, o si falla, siguen las reglas. Los números, las palabras clave y los datos escritos como se pidieron no la consultan. **Solo el SÍ genera el PDF, y solo CANCELAR / NUEVA escritos borran la cotización**: la IA nunca lo hace. |
+| 2026-12-14 | **Qué se envía a la IA** (aprobado por el usuario): el mensaje con el nombre y la dirección del cliente. **Cédula/RUC, teléfonos y correos no salen del servidor**: `taparDatos()` los cambia por marcas (`[RUC_1]`) y los repone al volver. Tampoco van precios ni los datos del asesor. |
+| 2026-12-14 | **El bot ya permite corregir** (decisión del usuario, reemplaza la del 2026-12-09): con la IA se cambian cantidades, se quitan productos y se corrigen los demás datos en cualquier momento antes del SÍ. |
+| 2026-12-14 | **Con IA el bot pregunta solo lo que falta**: si productos y cliente ya están completos va directo al resumen, sin preguntar descripción, observación, términos ni forma de pago (queda "Contado" si no se dijo); ahí se puede escribir cualquier cambio. Lo que entendió la IA queda en la tabla `consultas_ia` de SQLite (aún sin pantalla). |
 
 ## Pendientes por confirmar con el negocio
 
@@ -107,13 +111,14 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 - [ ] Producción: número de WhatsApp, servidor y dominio, y quién revisa las conversaciones.
 - [ ] Bot solo para vendedores: ¿se bloquea a los números que no estén en una lista? Hoy responde a cualquiera que escriba.
 - [ ] Historial: cuánto tiempo se guarda, y si todos los vendedores pueden ver las cotizaciones de los demás (hoy sí, con la clave).
-- [ ] IA: modelo y proveedor, costo, y si se aprueba enviarle los mensajes (pueden traer datos de clientes).
+- [x] ~~IA: modelo, proveedor y datos que se le envían.~~ Resuelto 2026-12-14: Haiku 5.5, sin cédula/RUC, teléfonos ni correos.
+- [ ] IA: poner la clave en `bot/.env`, medirla (`pnpm bot:probar-ia`) y ver el costo con uso real.
 
 ## Bot de WhatsApp con Chatwoot propio (2026-12-09)
 
 - Prueba completa aprobada: Meta → Chatwoot en Docker (hoy `bots_whatsapp\chatwoot_local`) → bot → texto y PDF → `ASESOR`. Detalle y ajustes (SSRF, IPv6) en [plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md).
-- **Decisión del usuario:** el bot **no** edita cantidades. Si el cliente se equivoca, escribe *CANCELAR* y empieza una cotización *NUEVA*.
-- **Error esperable (aceptado, no corregir):** si el cliente escribe "cambia el roll-up a 3", el bot **suma** 3 a lo que ya había. En la prueba, 3,5 + 3 dio 6,5 roll-ups y el total salió mal. El cliente lo ve en el resumen antes del *SÍ* y ahí puede cancelar. También se aceptan decimales en cualquier producto (ej. 3,5 roll-ups).
+- **Sin IA** (con IA sí se puede corregir, ver 2026-12-14) el bot **no** edita cantidades. Si el cliente se equivoca, escribe *CANCELAR* y empieza una cotización *NUEVA*.
+- **Error esperable sin IA (aceptado, no corregir):** si el cliente escribe "cambia el roll-up a 3", el bot **suma** 3 a lo que ya había. En la prueba, 3,5 + 3 dio 6,5 roll-ups y el total salió mal. El cliente lo ve en el resumen antes del *SÍ* y ahí puede cancelar. También se aceptan decimales en cualquier producto (ej. 3,5 roll-ups).
 - **Corregido el 2026-12-09** (con pruebas en `servidor.test.ts`):
   - Cantidad cuando el nombre del producto tiene números: "5 tira led de 5 metros" → 5. Regla: el número escrito antes del producto es la cantidad.
   - *NUEVA* seguida de productos empieza otra cotización con esos productos.

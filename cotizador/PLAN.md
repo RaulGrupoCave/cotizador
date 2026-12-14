@@ -6,7 +6,7 @@ Bot de cotizaciones por WhatsApp (fuera del alcance original de la v1; Meta dire
 
 > El código del bot, las 4 empresas y el PDF nuevo ya están en `main` (unidos el 2026-12-11). Desde el 2026-12-11 el cotizador está separado en `web/`, `bot/` y `nucleo/` (ver AGENTS.md §3).
 
-> **Estado (2026-12-14): en camino a producción (Fase 7), con las cuentas de la empresa.** La app web y el bot funcionan; el historial común (bot y web) ya se ve en la página. Después de salir: IA para interpretar los mensajes (Fase 8).
+> **Estado (2026-12-14): en camino a producción (Fase 7), con las cuentas de la empresa.** La app web y el bot funcionan; el historial común (bot y web) ya se ve en la página. La IA que interpreta los mensajes (Fase 8) ya está en el bot: falta la clave y medirla.
 > Quedan sin marcar duplicar una cotización del historial (Fase 6) y el autocompletar clientes (Fase 2), y los puntos que dependen de una respuesta del negocio (abajo, "Por confirmar con el negocio"); ninguno impide desplegar. La PWA pasó a la v2.
 
 ## Objetivo de la v1
@@ -165,15 +165,17 @@ Con las cuentas de la empresa (Raume era solo para pruebas). Camino: **WhatsApp 
 
 **Aceptación:** URL pública con HTTPS donde los usuarios del grupo generan cotizaciones; el bot responde en el número de producción; y quien revisa puede ver, sin ayuda técnica, qué cotizó el bot, para quién y con qué conversación.
 
-## Fase 8 — IA para interpretar los mensajes (después de salir a producción)
+## Fase 8 — IA para interpretar los mensajes (adelantada el 2026-12-14)
 
 Objetivo: que haya los menos fallos posibles al armar las cotizaciones. Reglas en AGENTS.md §4 "Producción e historial".
 
 - [ ] Juntar del historial los mensajes reales que el bot entendió mal, para usarlos como casos de prueba (sin datos reales de clientes en el repo).
-- [ ] Elegir el modelo y proveedor, estimar el costo mensual y aprobar qué datos se le envían.
-- [ ] La IA convierte el mensaje en productos, cantidades y datos; el código los valida contra la lista de precios.
-- [ ] Si la IA falla, tarda o no está segura: usar la interpretación por reglas o preguntar al vendedor.
-- [ ] Guardar en el historial qué interpretó la IA, para poder revisar los errores.
+- [x] Elegir el modelo y proveedor, y aprobar qué datos se le envían (Haiku 5.5; sin cédula/RUC, teléfonos ni correos).
+- [ ] Poner la clave en `bot/.env`, medir la IA real (`pnpm bot:probar-ia`) y estimar el costo mensual.
+- [x] La IA convierte el mensaje en productos, cantidades y datos; el código los valida contra la lista de precios.
+- [x] Si la IA falla, tarda o no está segura: usar la interpretación por reglas o preguntar al vendedor.
+- [x] Guardar qué interpretó la IA (tabla `consultas_ia`).
+- [ ] Ver esas interpretaciones desde una pantalla.
 
 **Aceptación:** con los mismos casos de prueba, comete menos errores que la interpretación por reglas y nunca cotiza un producto o precio que no está en la lista.
 

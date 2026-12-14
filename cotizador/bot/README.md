@@ -2,7 +2,22 @@
 
 Recibe los mensajes de WhatsApp a través del **Agent Bot** de Chatwoot, conversa paso a paso con el cliente y responde con el **PDF de la cotización** (misma lógica, precios y plantilla que la app web). Plan completo en [PLAN_CHATWOOT.md](../PLAN_CHATWOOT.md).
 
-## Cómo conversa (sin IA)
+## Con IA (Haiku 5.5)
+
+Con `ANTHROPIC_API_KEY` en `.env`, el vendedor escribe como le salga, incluso todo junto: `duocell 2 instalaciones y 1 visita para Ferretería El Sol, consumidor final, Quito, crédito 30 días`. El bot anota todo y pregunta solo lo que falta. Antes del `SÍ` se puede corregir: `cambia la visita a 3`, `quita la instalación`, `válida 15 días`.
+
+- La IA solo lee. Productos, precios, totales y numeración salen del código, y cada dato se valida antes de guardarlo.
+- La cédula/RUC, los teléfonos y los correos no se le envían.
+- Sin clave, o si la IA falla o tarda, el bot sigue con el paso a paso de abajo.
+- `GET /salud` dice qué modelo está activo. Lo que entendió de cada mensaje queda en la tabla `consultas_ia`.
+
+Medirla con mensajes inventados (gasta saldo de la API):
+
+```powershell
+pnpm bot:probar-ia
+```
+
+## Cómo conversa paso a paso
 
 1. El bot pregunta para qué empresa es la cotización: 1) Duocell, 2) DuoPrint, 3) Positronics, 4) TechLed (número o nombre).
 2. Se escriben productos y cantidades: `2 servicio de instalación, 3 visitas técnicas` (también sirve el código, `GD-005 x 2`). Si un producto es ambiguo, el bot ofrece opciones numeradas. Si se escriben productos antes de elegir la empresa, se agregan apenas se elige.
@@ -86,7 +101,10 @@ docker run -d --restart unless-stopped --env-file .env -v cotizador-datos:/app/d
 | `firma.ts` | Verificación de `X-Chatwoot-Signature` |
 | `bot.ts` | Filtra eventos, idempotencia, ejecuta las acciones |
 | `conversacion.ts` | Máquina de pasos (función pura) |
-| `interpretar.ts` | Encuentra productos y cantidades en el texto |
+| `ia.ts` | Consulta a Claude: tapa los datos personales y recibe datos fijos |
+| `agente.ts` | Decide cuándo usar la IA, valida lo que entendió y lo aplica a la cotización |
+| `probar-ia.ts` | Mide la IA real con mensajes inventados |
+| `interpretar.ts` | Encuentra productos y cantidades en el texto (reglas, sin IA) |
 | `catalogo.ts` | Lee las listas de productos (CSV) de cada empresa |
 | `cotizar.ts` | Numeración `DP-B-000001`, arma la cotización y genera el PDF |
 | `chatwoot.ts` | Cliente de la API de Chatwoot |

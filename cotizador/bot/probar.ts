@@ -3,7 +3,8 @@ import { join, resolve } from 'node:path'
 import { createInterface } from 'node:readline'
 import { abrirAlmacen } from './almacen'
 import { procesarEvento } from './bot'
-import { leerEjecutivo } from './config'
+import { leerEjecutivo, leerIA } from './config'
+import { crearInterpreteIA } from './ia'
 import type { Mensajero } from './mensajero'
 import { CARPETA_PUBLICA } from '@cotizador/nucleo/disco'
 
@@ -13,6 +14,8 @@ import { CARPETA_PUBLICA } from '@cotizador/nucleo/disco'
 const carpetaPdfs = resolve(import.meta.dirname, 'datos', 'pdfs')
 const almacen = abrirAlmacen(':memory:')
 const CONVERSACION = 1
+const ia = leerIA()
+const interprete = ia && crearInterpreteIA(ia)
 
 const mensajero: Mensajero = {
   async enviarTexto(_id, texto) {
@@ -30,7 +33,8 @@ const mensajero: Mensajero = {
 }
 
 const consola = createInterface({ input: process.stdin, output: process.stdout })
-console.log('Simulador del bot de cotizaciones. Escribe como si fueras el cliente ("salir" para terminar).\n')
+console.log('Simulador del bot de cotizaciones. Escribe como si fueras el cliente ("salir" para terminar).')
+console.log(ia ? `IA: ${ia.modelo}\n` : 'Sin IA: falta ANTHROPIC_API_KEY en bot/.env\n')
 
 let idMensaje = 0
 consola.setPrompt('🧑 ')
@@ -52,6 +56,7 @@ for await (const texto of consola) {
       mensajero,
       carpetaPublica: CARPETA_PUBLICA,
       ejecutivo: leerEjecutivo(),
+      interprete,
       registrarError: (m) => console.error(`⚠️ ${m}`),
     },
   )

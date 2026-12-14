@@ -78,7 +78,19 @@ export interface Borrador {
   /** Paso al que se vuelve después de pedir los datos del asesor (MIS DATOS en medio de la cotización). */
   pasoTrasAsesor?: Paso
   /** Pedido ambiguo esperando que el cliente elija una opción numerada. */
-  pendiente?: { cantidad: number; opciones: { empresaId: IdEmpresa; codigo: string }[] }
+  pendiente?: PedidoPendiente
+  /** Más pedidos ambiguos del mismo mensaje (los detecta la IA): se preguntan uno por uno. */
+  enEspera?: PedidoPendiente[]
+  /** La IA está activa: las preguntas invitan a escribir con libertad. Se actualiza en cada mensaje. */
+  conIA?: boolean
+}
+
+export interface PedidoPendiente {
+  cantidad: number
+  opciones: { empresaId: IdEmpresa; codigo: string }[]
+  /** Lo que escribió el vendedor, para saber por cuál se pregunta. */
+  texto?: string
+  descripcion?: string
 }
 
 export type Accion =
@@ -172,12 +184,12 @@ const PALABRAS_LISTA = [
 /** Límite de un mensaje de texto de WhatsApp (4096) con margen. */
 const LARGO_MAXIMO_MENSAJE = 3500
 
-function nuevoBorrador(): Borrador {
+export function nuevoBorrador(): Borrador {
   return { paso: 'empresa', items: [], cliente: {} }
 }
 
 /** Minúsculas, sin tildes ni signos al final: "¡Sí!" → "si". */
-function limpio(texto: string): string {
+export function limpio(texto: string): string {
   return normalizar(texto).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
 }
 
@@ -185,7 +197,7 @@ function limpio(texto: string): string {
  * Quita las primeras `n` palabras del mensaje original, conservando el resto tal cual
  * (comas y decimales como "3,5" se necesitan para separar los pedidos).
  */
-function quitarPrimerasPalabras(mensaje: string, n: number): string {
+export function quitarPrimerasPalabras(mensaje: string, n: number): string {
   const palabra = String.raw`[^\s,;:.!?¡¿]+`
   return mensaje.replace(new RegExp(String.raw`^[\s¡¿!]*(?:${palabra}[\s,;:.!?]*){${n}}`, 'u'), '').trim()
 }
@@ -194,11 +206,11 @@ function texto(t: string): Accion {
   return { tipo: 'texto', texto: t }
 }
 
-function nombreEmpresa(id: IdEmpresa): string {
+export function nombreEmpresa(id: IdEmpresa): string {
   return buscarEmpresa(id)?.nombreComercial ?? id
 }
 
-function producto(empresaId: IdEmpresa, codigo: string) {
+export function producto(empresaId: IdEmpresa, codigo: string) {
   return obtenerProductos(empresaId).find((p) => p.codigo === codigo)
 }
 
@@ -210,16 +222,20 @@ function preguntaEmpresa(): string {
   ].join('\n')
 }
 
-function saludo(): string {
+const EJEMPLO_TODO_JUNTO =
+  '*Duocell, 2 servicios de instalación y 1 visita técnica para Ferretería El Sol, consumidor final, Quito, crédito 30 días*'
+
+function saludo(conIA: boolean): string {
   return [
     '¡Hola! Soy el asistente de cotizaciones.',
     preguntaEmpresa(),
+    ...(conIA ? [`También puedes escribir todo junto, como te salga. Por ejemplo:\n${EJEMPLO_TODO_JUNTO}`] : []),
     'Escribe **ASESOR** en cualquier momento para hablar con una persona.',
   ].join('\n\n')
 }
 
 /** "2", "duocell", "para tech led" → la empresa; si no, undefined. */
-function empresaElegida(m: string): IdEmpresa | undefined {
+export function empresaElegida(m: string): IdEmpresa | undefined {
   if (/^\d+$/.test(m)) return EMPRESAS[Number(m) - 1]?.id
   const sinEspacios = m.replace(/ /g, '')
   const encontradas = EMPRESAS.filter((e) => sinEspacios.includes(normalizar(e.nombreComercial).replace(/[^a-z0-9]/g, '')))
@@ -230,7 +246,7 @@ function empresaElegida(m: string): IdEmpresa | undefined {
 const OPCIONES_FORMA_PAGO = [...FORMAS_PAGO, FORMA_PAGO_OTRA]
 
 /** "4", "crédito 30 días", "transferencia" → la opción; si no coincide con una sola, undefined. */
-function formaPagoElegida(m: string): string | undefined {
+export function formaPagoElegida(m: string): string | undefined {
   if (/^\d+$/.test(m)) return OPCIONES_FORMA_PAGO[Number(m) - 1]
   if (!m) return undefined
   const encontradas = OPCIONES_FORMA_PAGO.filter((o) => ` ${limpio(o)} `.includes(` ${m} `))
@@ -258,7 +274,7 @@ function pedirProductos(empresaId: IdEmpresa): string {
 }
 
 /** Lista de precios de la empresa, partida en varios mensajes si no cabe en uno. */
-function listaProductos(empresaId: IdEmpresa): string[] {
+export function listaProductos(empresaId: IdEmpresa): string[] {
   const lineas = [
     `**Productos de ${nombreEmpresa(empresaId)}**`,
     ...obtenerProductos(empresaId).map(
@@ -271,7 +287,7 @@ function listaProductos(empresaId: IdEmpresa): string[] {
 }
 
 /** Junta las líneas en un mensaje, o en varios si no caben en uno de WhatsApp. */
-function partirMensaje(lineas: string[]): string[] {
+export function partirMensaje(lineas: string[]): string[] {
   const mensajes: string[] = []
   let actual = ''
   for (const linea of lineas) {
@@ -312,7 +328,7 @@ const ETIQUETAS: [RegExp, 'nombre' | 'identificacion' | 'direccion'][] = [
 ]
 
 /** "0992670835001", "171003406-5", "CONSUMIDOR FINAL" → la identificación sin espacios ni guiones; si no, undefined. */
-function comoIdentificacion(texto: string): string | undefined {
+export function comoIdentificacion(texto: string): string | undefined {
   if (limpio(texto) === 'consumidor final') return CONSUMIDOR_FINAL
   const digitos = texto.replace(/[\s.-]/g, '')
   return /^(\d{10}|\d{13})$/.test(digitos) ? digitos : undefined
@@ -498,11 +514,61 @@ function resumen(borrador: Borrador, ahora: Date): string {
     `Forma de pago: ${borrador.formaPago ?? FORMA_PAGO_POR_DEFECTO}`,
     `Asesor: ${borrador.asesor ? `${borrador.asesor.nombre} (${borrador.asesor.correo})` : 'sin datos'}`,
     '',
+    ...(borrador.conIA ? ['¿Algo que corregir? Escríbelo, por ejemplo: *cambia la visita a 3* o *crédito 60 días*.'] : []),
     'Responde **SÍ** para generar el PDF, o **CANCELAR**. Escribe **MIS DATOS** para cambiar los datos del asesor, o **FECHAS** para cambiar la emisión o la validez.',
   ].join('\n')
 }
 
-function preguntaSiguiente(borrador: Borrador, ahora = new Date()): string {
+/** Datos obligatorios del cliente que todavía no están. */
+export function faltanDelCliente(cliente: Borrador['cliente']): string[] {
+  return [
+    !cliente.nombre && 'el nombre o razón social',
+    !cliente.identificacion && 'el RUC o la cédula',
+    !cliente.direccion && 'la dirección',
+  ].filter((f) => f !== false)
+}
+
+/** Con el cliente completo, lo único que puede faltar es el asesor. */
+export function pasoFinal(borrador: Borrador): Paso {
+  return borrador.asesor ? 'confirmar' : 'asesorNombre'
+}
+
+/** Primer paso desde `desde` que aún no tiene respuesta: lo que ya se escribió antes no se vuelve a preguntar. */
+export function pasoDesde(borrador: Borrador, desde: 'observacion' | 'terminos' | 'formaPago' | 'cliente'): Paso {
+  const pasos = [
+    ['observacion', borrador.observacion],
+    ['terminos', borrador.terminos],
+    ['formaPago', borrador.formaPago],
+    ['cliente', faltanDelCliente(borrador.cliente).length === 0],
+  ] as const
+  const inicio = pasos.findIndex(([paso]) => paso === desde)
+  return pasos.slice(inicio).find(([, listo]) => !listo)?.[0] ?? pasoFinal(borrador)
+}
+
+function preguntaElegir(pendiente: PedidoPendiente): string {
+  const cual = pendiente.texto ? `Para "${pendiente.texto}", ¿cuál de estos quieres?` : '¿Cuál de estos quieres?'
+  return `${cual}\n${opcionesNumeradas(pendiente.opciones)}\nResponde con el número.`
+}
+
+function preguntaCliente(): string {
+  return [
+    'Ahora los datos del cliente **uno por línea**:',
+    'Nombre o razón social',
+    'RUC o cédula (si no tiene: **CONSUMIDOR FINAL**)',
+    'Dirección',
+    'Teléfono (si no tiene, no lo escribas)',
+    'Correo (si no tiene, no lo escribas)',
+    '',
+    'Por ejemplo:',
+    'Ferretería El Sol',
+    'CONSUMIDOR FINAL',
+    'Quito, Av. Amazonas y Colón',
+    '0991234567',
+    'compras@ferreteriaelsol.ec',
+  ].join('\n')
+}
+
+export function preguntaSiguiente(borrador: Borrador, ahora = new Date()): string {
   switch (borrador.paso) {
     case 'descripciones': {
       const items = itemsDelBorrador(borrador)
@@ -520,22 +586,12 @@ function preguntaSiguiente(borrador: Borrador, ahora = new Date()): string {
         'Cuando termines, o si no hace falta, responde **LISTO**.',
       ].join('\n')
     }
-    case 'cliente':
-      return [
-        'Ahora los datos del cliente **uno por línea**:',
-        'Nombre o razón social',
-        'RUC o cédula (si no tiene: **CONSUMIDOR FINAL**)',
-        'Dirección',
-        'Teléfono (si no tiene, no lo escribas)',
-        'Correo (si no tiene, no lo escribas)',
-        '',
-        'Por ejemplo:',
-        'Ferretería El Sol',
-        'CONSUMIDOR FINAL',
-        'Quito, Av. Amazonas y Colón',
-        '0991234567',
-        'compras@ferreteriaelsol.ec',
-      ].join('\n')
+    case 'cliente': {
+      const faltan = faltanDelCliente(borrador.cliente)
+      return faltan.length < 3 ? `Del cliente me falta ${unirNombres(faltan.map((f) => `**${f}**`))}.` : preguntaCliente()
+    }
+    case 'elegir':
+      return borrador.pendiente ? preguntaElegir(borrador.pendiente) : PREGUNTA_MAS_PRODUCTOS
     case 'correo':
       return '¿Cuál es el correo del cliente? Si no tiene, responde **NO**.'
     case 'observacion':
@@ -581,11 +637,12 @@ function preguntaSiguiente(borrador: Borrador, ahora = new Date()): string {
   }
 }
 
-function agregarItem(borrador: Borrador, empresaId: IdEmpresa, codigo: string, cantidad: number) {
+export function agregarItem(borrador: Borrador, empresaId: IdEmpresa, codigo: string, cantidad: number, descripcion?: string) {
   borrador.empresaId = empresaId
   const existente = borrador.items.find((i) => i.codigo === codigo)
   if (existente) existente.cantidad = Math.round((existente.cantidad + cantidad) * 100) / 100
   else borrador.items.push({ codigo, cantidad })
+  if (descripcion) borrador.items.find((i) => i.codigo === codigo)!.descripcion = descripcion
 }
 
 function opcionesNumeradas(opciones: { empresaId: IdEmpresa; codigo: string }[]): string {
@@ -597,13 +654,22 @@ function opcionesNumeradas(opciones: { empresaId: IdEmpresa; codigo: string }[])
     .join('\n')
 }
 
+/** Después de resolver un pedido ambiguo: el siguiente, el resumen (si el cliente ya está completo) o más productos. */
+export function seguirTrasElegir(borrador: Borrador) {
+  const [siguiente, ...resto] = borrador.enEspera ?? []
+  borrador.pendiente = siguiente
+  borrador.enEspera = resto.length > 0 ? resto : undefined
+  const clienteListo = faltanDelCliente(borrador.cliente).length === 0
+  borrador.paso = siguiente ? 'elegir' : clienteListo ? pasoFinal(borrador) : 'productos'
+}
+
 /** Busca los productos del mensaje en la lista de la empresa elegida. */
 function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaje: string): Resultado {
   const pedidos = interpretarPedidos(mensaje, catalogoDe(borrador.empresaId))
   const agregados: string[] = []
   const noEncontrados: string[] = []
   const cantidadesInvalidas: string[] = []
-  let ambiguo: Borrador['pendiente']
+  let ambiguo: PedidoPendiente | undefined
 
   for (const pedido of pedidos) {
     const candidatos = pedido.candidatos
@@ -644,26 +710,68 @@ function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaj
   if (ambiguo) {
     borrador.pendiente = ambiguo
     borrador.paso = 'elegir'
-    partes.push(`¿Cuál de estos quieres?\n${opcionesNumeradas(ambiguo.opciones)}\nResponde con el número.`)
+    partes.push(preguntaElegir(ambiguo))
   } else if (borrador.items.length > 0) {
     partes.push(preguntaSiguiente(borrador))
   }
   return { borrador, acciones: [texto(partes.join('\n\n'))] }
 }
 
+const COMANDOS = new Set([
+  ...PALABRAS_ASESOR, ...PALABRAS_LISTO, ...PALABRAS_DESCRIBIR, ...PALABRAS_SIN_DESCRIPCION, ...PALABRAS_SI, ...PALABRAS_SIN_TERMINOS,
+  ...PALABRAS_FECHAS, ...PALABRAS_MIS_DATOS, ...PALABRAS_LISTA, 'cancelar', 'cancela', 'nueva', 'nueva cotizacion', 'empezar', 'reiniciar',
+])
+
+/** El mensaje es solo el número o el nombre de una empresa ("2", "Duo Print"). */
+export function esSoloEmpresa(m: string): boolean {
+  return /^\d+$/.test(m) || EMPRESAS.some((e) => limpio(e.nombreComercial).replace(/ /g, '') === m.replace(/ /g, ''))
+}
+
+/**
+ * Respuestas que las reglas entienden sin duda (un número, una palabra clave, los datos como se pidieron):
+ * no necesitan la IA, así que se contestan al instante y no salen del servidor.
+ */
+export function esRespuestaDirecta(borrador: Borrador, mensaje: string): boolean {
+  const m = limpio(mensaje)
+  if (!m || /^\d{1,2}$/.test(m) || COMANDOS.has(m)) return true
+  switch (borrador.paso) {
+    case 'asesorNombre':
+    case 'asesorCorreo':
+    case 'correo':
+      return true
+    case 'formaPago':
+      return formaPagoElegida(m) !== undefined
+    case 'fechas':
+      return interpretarFechas(mensaje) !== undefined
+    case 'descripciones':
+      return borrador.items.length > 1 && !('error' in separarDescripciones(mensaje, borrador.items.length))
+    case 'cliente': {
+      // Un dato por línea y nada de más.
+      const datos = interpretarCliente(mensaje)
+      const lineas = mensaje.split(/\r?\n/).filter((l) => l.trim()).length
+      return faltanDelCliente(datos).length === 0 && lineas === Object.values(datos).filter(Boolean).length
+    }
+    default:
+      return false
+  }
+}
+
 /**
  * Avanza la conversación con un mensaje de texto del cliente.
  * `asesorGuardado`: datos del asesor que ya se guardaron para este contacto (si hay, no se vuelven a pedir).
  * `ahora`: para la fecha de emisión y la validez.
+ * `conIA`: la IA está activa y ya revisó el mensaje (o no hacía falta). Ver responderConIA() en agente.ts.
  */
 export function responder(
   anterior: Borrador | null,
   mensaje: string,
   asesorGuardado?: AsesorBot | null,
   ahora = new Date(),
+  conIA = false,
 ): Resultado {
   const m = limpio(mensaje)
   const borrador: Borrador = anterior ? structuredClone(anterior) : nuevoBorrador()
+  borrador.conIA = conIA || undefined
   // Borradores guardados con pasos o campos de una versión anterior del bot.
   borrador.paso = PASOS_ANTERIORES[borrador.paso] ?? borrador.paso
   const conDescripcionAntigua = borrador as Borrador & { descripcion?: string }
@@ -681,11 +789,13 @@ export function responder(
   if (PALABRAS_MIS_DATOS.includes(m) && borrador.paso !== 'asesorNombre' && borrador.paso !== 'asesorCorreo') {
     borrador.pasoTrasAsesor = borrador.paso === 'elegir' ? 'productos' : borrador.paso
     borrador.pendiente = undefined
+    borrador.enEspera = undefined
     borrador.paso = 'asesorNombre'
     return { borrador, acciones: [texto('¿Cuál es tu nombre de asesor? Sale en el PDF de tus cotizaciones.')] }
   }
   const textoLibre = PASOS_TEXTO_LIBRE.includes(borrador.paso)
-  const pideAsesor = textoLibre
+  // Con IA, "soy el vendedor" no pasa la conversación: ella distingue quién pide hablar con una persona.
+  const pideAsesor = textoLibre || (conIA && borrador.paso !== 'empresa')
     ? PALABRAS_ASESOR.includes(m) && borrador.paso !== 'asesorNombre' && borrador.paso !== 'asesorCorreo'
     : m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))
   if (pideAsesor) {
@@ -701,7 +811,7 @@ export function responder(
   const nueva = /^(nueva cotizacion|nueva|empezar|reiniciar)(?: (.*))?$/.exec(m)
   if (nueva) {
     const resto = nueva[2] ? quitarPrimerasPalabras(mensaje, nueva[1].split(' ').length) : ''
-    const otra: Borrador = { ...nuevoBorrador(), textoPendiente: resto || undefined }
+    const otra: Borrador = { ...nuevoBorrador(), conIA: borrador.conIA, textoPendiente: resto || undefined }
     return { borrador: otra, acciones: [texto(`Empecemos una nueva cotización.\n\n${preguntaEmpresa()}`)] }
   }
   if (PALABRAS_LISTA.includes(m)) {
@@ -720,7 +830,7 @@ export function responder(
           const aviso = 'Primero dime para qué empresa es la cotización y enseguida agrego esos productos.'
           return { borrador, acciones: [texto(`${aviso}\n\n${preguntaEmpresa()}`)] }
         }
-        return { borrador, acciones: [texto(anterior === null ? saludo() : preguntaEmpresa())] }
+        return { borrador, acciones: [texto(anterior === null ? saludo(conIA) : preguntaEmpresa())] }
       }
       const conEmpresa = { ...borrador, empresaId, paso: 'productos' as const, textoPendiente: undefined }
       if (borrador.textoPendiente) {
@@ -737,13 +847,12 @@ export function responder(
       borrador.paso = 'productos'
       if (pendiente && indice >= 0 && indice < pendiente.opciones.length) {
         const opcion = pendiente.opciones[indice]
-        agregarItem(borrador, opcion.empresaId, opcion.codigo, pendiente.cantidad)
+        agregarItem(borrador, opcion.empresaId, opcion.codigo, pendiente.cantidad, pendiente.descripcion)
         const p = producto(opcion.empresaId, opcion.codigo)
-        return {
-          borrador,
-          acciones: [texto(`Agregué: ${formatearCantidad(pendiente.cantidad)} × ${p?.nombre}\n\n${preguntaSiguiente(borrador)}`)],
-        }
+        seguirTrasElegir(borrador)
+        return { borrador, acciones: preguntar(`Agregué: ${formatearCantidad(pendiente.cantidad)} × ${p?.nombre}\n\n`) }
       }
+      borrador.enEspera = undefined
       return procesarProductos({ ...borrador, empresaId: borrador.empresaId! }, mensaje)
     }
 
@@ -753,16 +862,16 @@ export function responder(
         if (borrador.items.length === 0) {
           return { borrador, acciones: [texto(`Aún no agregaste productos.\n\n${pedirProductos(borrador.empresaId!)}`)] }
         }
-        borrador.paso = sinDescripcion ? 'observacion' : 'descripciones'
-        return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+        borrador.paso = sinDescripcion ? pasoDesde(borrador, 'observacion') : 'descripciones'
+        return { borrador, acciones: preguntar() }
       }
       return procesarProductos({ ...borrador, empresaId: borrador.empresaId! }, mensaje)
     }
 
     case 'descripciones': {
       if (PALABRAS_LISTO.includes(m) || PALABRAS_SIN_OBSERVACION.includes(m)) {
-        borrador.paso = 'observacion'
-        return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+        borrador.paso = pasoDesde(borrador, 'observacion')
+        return { borrador, acciones: preguntar() }
       }
       const items = itemsDelBorrador(borrador)
       let partes: { indice: number; texto: string }[]
@@ -809,8 +918,8 @@ export function responder(
         quitadas.length > 0 && `Quité la descripción de ${unirNombres(quitadas)}.`,
       ].filter(Boolean).join('\n')
       if (items.length === 1) {
-        borrador.paso = 'observacion'
-        return { borrador, acciones: [texto(`${aviso}\n\n${preguntaSiguiente(borrador)}`)] }
+        borrador.paso = pasoDesde(borrador, 'observacion')
+        return { borrador, acciones: preguntar(`${aviso}\n\n`) }
       }
       return {
         borrador,
@@ -819,15 +928,16 @@ export function responder(
     }
 
     case 'cliente': {
-      const datos = interpretarCliente(mensaje)
-      const faltan = [
-        !datos.nombre && 'el nombre o razón social',
-        !datos.identificacion && 'el RUC o la cédula',
-        !datos.direccion && 'la dirección',
-      ].filter(Boolean)
+      let datos = interpretarCliente(mensaje)
+      const faltaban = faltanDelCliente(borrador.cliente)
+      if (faltaban.length === 1 && faltanDelCliente(datos).length > 0) {
+        // Solo faltaba un dato: el mensaje es ese dato.
+        const campo = !borrador.cliente.nombre ? 'nombre' : !borrador.cliente.direccion ? 'direccion' : 'identificacion'
+        datos = { ...borrador.cliente, [campo]: campo === 'identificacion' ? (datos.identificacion ?? mensaje.trim()) : mensaje.trim().replace(/\s+/g, ' ') }
+      }
+      const faltan = faltanDelCliente(datos)
       if (faltan.length > 0) {
-        const lista = faltan.length === 1 ? faltan[0] : `${faltan.slice(0, -1).join(', ')} y ${faltan[faltan.length - 1]}`
-        return { borrador, acciones: [texto(`Me falta ${lista}. Escribe todos los datos juntos, en un solo mensaje.\n\n${preguntaSiguiente(borrador)}`)] }
+        return { borrador, acciones: [texto(`Me falta ${unirNombres(faltan)}. Escribe todos los datos juntos, en un solo mensaje.\n\n${preguntaCliente()}`)] }
       }
       const { nombre, identificacion, direccion } = datos as Required<typeof datos>
       const telefono = datos.telefono?.trim() || undefined
@@ -845,10 +955,10 @@ export function responder(
                 ? 'Ese teléfono no parece válido (de 7 a 15 números).'
                 : undefined
       if (problema) {
-        return { borrador, acciones: [texto(`${problema} Escribe otra vez todos los datos en un solo mensaje.\n\n${preguntaSiguiente(borrador)}`)] }
+        return { borrador, acciones: [texto(`${problema} Escribe otra vez todos los datos en un solo mensaje.\n\n${preguntaCliente()}`)] }
       }
       borrador.cliente = { ...borrador.cliente, nombre, identificacion, direccion, telefono, correo }
-      borrador.paso = borrador.asesor ? 'confirmar' : 'asesorNombre'
+      borrador.paso = pasoFinal(borrador)
       return { borrador, acciones: preguntar() }
     }
 
@@ -862,7 +972,7 @@ export function responder(
         return { borrador, acciones: [texto(`Ese correo no parece válido. ${preguntaSiguiente(borrador)}`)] }
       }
       // Solo borradores del flujo viejo: los datos del cliente ya están, así que va directo al resumen.
-      borrador.paso = borrador.asesor ? 'confirmar' : 'asesorNombre'
+      borrador.paso = pasoFinal(borrador)
       return { borrador, acciones: preguntar() }
     }
 
@@ -880,8 +990,8 @@ export function responder(
         if (observacion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
         borrador.observacion = observacion
       }
-      borrador.paso = 'terminos'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      borrador.paso = pasoDesde(borrador, 'terminos')
+      return { borrador, acciones: preguntar() }
     }
 
     case 'terminos': {
@@ -898,8 +1008,8 @@ export function responder(
         if (terminos.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
         borrador.terminos = terminos
       }
-      borrador.paso = 'formaPago'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      borrador.paso = pasoDesde(borrador, 'formaPago')
+      return { borrador, acciones: preguntar() }
     }
 
     case 'formaPago': {
@@ -911,9 +1021,9 @@ export function responder(
         borrador.paso = 'formaPagoOtra'
       } else {
         borrador.formaPago = elegida
-        borrador.paso = 'cliente'
+        borrador.paso = pasoDesde(borrador, 'cliente')
       }
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      return { borrador, acciones: preguntar() }
     }
 
     case 'formaPagoOtra': {
@@ -926,8 +1036,8 @@ export function responder(
       }
       if (formaPago.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
       borrador.formaPago = formaPago
-      borrador.paso = 'cliente'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      borrador.paso = pasoDesde(borrador, 'cliente')
+      return { borrador, acciones: preguntar() }
     }
 
     case 'asesorNombre': {

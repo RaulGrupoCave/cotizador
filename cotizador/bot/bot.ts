@@ -1,7 +1,9 @@
 import type { Ejecutivo } from '@cotizador/nucleo/domain/tipos'
 import type { Almacen } from './almacen'
+import { responderConIA } from './agente'
 import { responder } from './conversacion'
 import { generarCotizacion } from './cotizar'
+import type { Interprete } from './ia'
 import type { MensajeEntrante, Mensajero } from './mensajero'
 
 // Procesa los mensajes del cliente, lleguen por Chatwoot (Agent Bot) o directo por WhatsApp (Meta).
@@ -28,6 +30,8 @@ export interface Dependencias {
    * si el borrador no trae asesor (el bot se los pide a cada contacto la primera vez).
    */
   ejecutivo?: Ejecutivo
+  /** IA que entiende los mensajes escritos con libertad. Sin ella (falta ANTHROPIC_API_KEY) el bot usa solo las reglas. */
+  interprete?: Interprete
   registrarError?: (mensaje: string) => void
 }
 
@@ -85,7 +89,14 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
 
   try {
     const contacto = mensaje.contactoId ?? `conv:${conversacionId}`
-    const { borrador, acciones, asesorNuevo } = responder(almacen.leerBorrador(conversacionId), texto, almacen.leerAsesor(contacto))
+    const anterior = almacen.leerBorrador(conversacionId)
+    const asesor = almacen.leerAsesor(contacto)
+    const { borrador, acciones, asesorNuevo } = deps.interprete
+      ? await responderConIA(anterior, texto, asesor, deps.interprete, (consulta) => {
+          almacen.registrarConsultaIA(consulta, { conversacionId, mensajeId: mensaje.id })
+          if (consulta.error) deps.registrarError?.(`IA: ${consulta.error}. Se usaron las reglas.`)
+        })
+      : responder(anterior, texto, asesor)
     if (asesorNuevo) almacen.guardarAsesor(contacto, asesorNuevo)
     if (borrador) almacen.guardarBorrador(conversacionId, borrador)
     else almacen.borrarBorrador(conversacionId)

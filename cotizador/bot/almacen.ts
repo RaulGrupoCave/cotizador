@@ -10,6 +10,7 @@ import {
 } from '@cotizador/nucleo/domain/historial'
 import type { CotizacionLista, IdEmpresa } from '@cotizador/nucleo/domain/tipos'
 import type { AsesorBot, Borrador } from './conversacion'
+import type { ConsultaIA } from './ia'
 
 // Persistencia del servidor en SQLite (bot/datos/cotizador.db): mensajes ya procesados,
 // borradores por conversación, numeración por empresa, historial de cotizaciones del bot y de la página web (vendedor, cliente,
@@ -48,6 +49,11 @@ export interface Almacen {
   /** Datos del asesor guardados para un contacto ("cw:12", "wa:5939…"). */
   leerAsesor(contacto: string): AsesorBot | null
   guardarAsesor(contacto: string, asesor: AsesorBot): void
+  /**
+   * Guarda qué entendió la IA de un mensaje, para revisar sus errores. La cédula, los teléfonos y los correos van
+   * como marcas ("[RUC_1]"); el mensaje original está en Chatwoot (`mensajeId`).
+   */
+  registrarConsultaIA(consulta: ConsultaIA, origen: { conversacionId: number; mensajeId: string }): void
   cerrar(): void
 }
 
@@ -133,6 +139,10 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
       PRIMARY KEY (id, version)
     );
     CREATE TABLE IF NOT EXISTS asesores (contacto TEXT PRIMARY KEY, nombre TEXT NOT NULL, correo TEXT NOT NULL, actualizado INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS consultas_ia (
+      id INTEGER PRIMARY KEY, fecha INTEGER NOT NULL, conversacion INTEGER NOT NULL, mensaje TEXT NOT NULL,
+      modelo TEXT NOT NULL, paso TEXT NOT NULL, milisegundos INTEGER NOT NULL, lectura TEXT, error TEXT
+    );
   `)
   ampliarTabla(db, 'cotizaciones', COLUMNAS_NUEVAS)
   ampliarTabla(db, 'cotizacion_productos', ['grava_iva INTEGER'])
@@ -177,6 +187,10 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
   const upsertAsesor = db.prepare(
     'INSERT INTO asesores (contacto, nombre, correo, actualizado) VALUES (?, ?, ?, ?) ' +
       'ON CONFLICT(contacto) DO UPDATE SET nombre = excluded.nombre, correo = excluded.correo, actualizado = excluded.actualizado',
+  )
+
+  const insertarConsultaIA = db.prepare(
+    'INSERT INTO consultas_ia (fecha, conversacion, mensaje, modelo, paso, milisegundos, lectura, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
   )
 
   return {
@@ -336,6 +350,11 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
 
     guardarAsesor(contacto, asesor) {
       upsertAsesor.run(contacto, asesor.nombre, asesor.correo, ahora())
+    },
+
+    registrarConsultaIA({ modelo, paso, milisegundos, lectura, error }, { conversacionId, mensajeId }) {
+      const datos = lectura && JSON.stringify(lectura)
+      insertarConsultaIA.run(ahora(), conversacionId, mensajeId, modelo, paso, milisegundos, datos, error ?? null)
     },
 
     cerrar: () => db.close(),
