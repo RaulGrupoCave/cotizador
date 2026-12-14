@@ -17,6 +17,12 @@ describe('armarConfiguracion', () => {
     expect(config.preguntasDatos.ciudad).toBe('¿Ciudad?')
     expect(config.preguntasDatos.foto).toBeTruthy()
   })
+  it('un texto puede tener varias formas', () => {
+    const config = armarConfiguracion([{ clave: 'mensaje_resuelto', valor: ['¡Listo!', '  ', '¡Qué bueno!'] }])
+    expect(config.variantes.mensaje_resuelto).toEqual(['¡Listo!', '¡Qué bueno!'])
+    expect(config.textos.mensaje_resuelto).toBe('¡Listo!')
+    expect(config.variantes.mensaje_saludo).toHaveLength(1)
+  })
   it('ignora valores inválidos', () => {
     const config = armarConfiguracion([
       { clave: 'mensaje_saludo', valor: '  ' },

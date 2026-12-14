@@ -14,6 +14,11 @@ export interface DatosCaso {
   esperando?: Esperando
   // Lo primero que contó el cliente sobre su problema (va en la nota para el asesor).
   problema?: string
+  // El bot ya envió el saludo de este caso (siempre es su primera respuesta).
+  saludado?: boolean
+  // Lo que escribió el cliente antes del saludo, si ya contaba un problema: se busca con eso
+  // cuando llega su siguiente mensaje.
+  primer_mensaje?: string
   // Artículos o categorías que se le ofrecieron con número.
   opciones?: string[]
   categorias?: string[]
@@ -92,6 +97,8 @@ export interface Horario {
 
 export interface Configuracion {
   textos: Textos
+  // Formas distintas de decir cada texto, para no repetir siempre la misma frase.
+  variantes: Record<keyof Textos, string[]>
   preguntasDatos: Record<string, string>
   maxIntentosFallidos: number
   minutosParaAbandono: number
@@ -111,6 +118,8 @@ export interface Textos {
   mensaje_solo_texto: string
   mensaje_error: string
   pregunta_resuelto: string
+  frase_entendido: string
+  frase_siguiente_paso: string
 }
 
 // Un mensaje del cliente, ya sin los detalles de Chatwoot.

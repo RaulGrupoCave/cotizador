@@ -4,31 +4,56 @@
 
 import type { Configuracion, Horario, Textos } from './tipos.ts'
 
-export const TEXTOS_POR_DEFECTO: Textos = {
-  mensaje_saludo:
-    'Hola, soy el asistente de soporte. Cuéntame qué pasa con tu pantalla o con la plataforma y te ayudo. Si prefieres hablar con una persona, escribe ASESOR.',
-  mensaje_no_entendi:
-    'No estoy seguro de haber entendido. ¿Me cuentas con otras palabras qué está pasando? Por ejemplo: "la pantalla está en negro".',
-  mensaje_escalamiento: 'Te paso con un asesor. Ya le dejé un resumen de tu caso para que no tengas que repetirlo.',
-  mensaje_fuera_de_horario:
-    'En este momento nuestros asesores no están disponibles. Tu caso quedó registrado y te escribirán en cuanto vuelvan.',
-  mensaje_resuelto: '¡Qué bueno que se resolvió! Si vuelve a pasar o necesitas algo más, escríbeme.',
-  mensaje_pedir_si_o_no: 'Respóndeme SÍ si ya se resolvió o NO si sigue igual. Si prefieres hablar con una persona, escribe ASESOR.',
-  mensaje_aclaracion:
-    '¿Cuál de estos se parece más a lo que te pasa? Responde con el número. Si no es ninguno, cuéntame con otras palabras.',
-  mensaje_menu: 'Estos son los temas en los que te puedo ayudar. Responde con el número:',
-  mensaje_antes_de_datos: 'Te voy a pasar con un asesor. Para que no tengas que repetirlo, respóndeme esto en un solo mensaje:',
-  mensaje_solo_texto:
-    'Por ahora solo puedo leer mensajes de texto. Cuéntame con palabras qué pasa con tu pantalla o con la plataforma.',
-  mensaje_error: 'Tuve un problema para atenderte. Te comunico con un asesor.',
-  pregunta_resuelto: '¿Con esto se resolvió?',
+// Cada texto puede tener varias formas de decirse: el bot las va alternando para no sonar
+// siempre igual. En la base, el valor es un texto o una lista de textos.
+export const VARIANTES_POR_DEFECTO: Record<keyof Textos, string[]> = {
+  mensaje_saludo: [
+    '¡Hola! 👋 Gracias por escribir a soporte. Cuéntame qué pasa con tu pantalla o con la plataforma y lo revisamos. Dime también dónde está la pantalla y qué plataforma usan. Si prefieres que te atienda un asesor, solo dímelo.',
+  ],
+  mensaje_no_entendi: [
+    'Mmm, creo que no te entendí bien. ¿Me cuentas un poco más qué está pasando? Por ejemplo, qué se ve ahora en la pantalla.',
+  ],
+  mensaje_escalamiento: [
+    'Dame un momento, te paso con un asesor para que lo revise contigo. Ya le dejé el resumen de tu caso, así no tienes que repetir nada.',
+  ],
+  mensaje_fuera_de_horario: [
+    'Ahora mismo los asesores no están en línea, pero tu caso ya quedó anotado y te escriben apenas vuelvan.',
+  ],
+  mensaje_resuelto: [
+    '¡Qué bueno que ya quedó! 🙌 Si vuelve a pasar o necesitas algo más, me escribes.',
+    '¡Excelente, me alegra que se haya solucionado! Cualquier otra cosa, aquí estamos.',
+  ],
+  mensaje_pedir_si_o_no: ['Perdón, no me quedó claro.', 'Disculpa, no te entendí bien.'],
+  mensaje_aclaracion: [
+    'Para ayudarte mejor, ¿cuál de estas se parece más a lo que te pasa? Me puedes responder con el número, o contarme con otras palabras si no es ninguna.',
+  ],
+  mensaje_menu: ['Claro, te puedo ayudar con estos temas. Dime el número del que necesitas:'],
+  mensaje_antes_de_datos: [
+    'Para dejarle todo listo al asesor, ¿me ayudas con estos datos en un solo mensaje, por favor?',
+  ],
+  mensaje_solo_texto: [
+    'Por aquí solo puedo revisar mensajes escritos 🙏 ¿Me cuentas qué pasa con tu pantalla o con la plataforma?',
+  ],
+  mensaje_error: ['Uy, se me presentó un inconveniente. Te paso con un asesor para que te ayude.'],
+  pregunta_resuelto: ['¿Te funcionó?'],
+  frase_entendido: ['Entiendo, vamos a revisarlo.', 'Ya veo, te ayudo con eso.', 'Listo, revisemos eso.'],
+  frase_siguiente_paso: [
+    'Ok, probemos otra cosa.',
+    'Entiendo. Intentemos esto otro.',
+    'No te preocupes, vamos con lo siguiente.',
+  ],
 }
 
+// La primera forma de cada texto.
+export const TEXTOS_POR_DEFECTO = Object.fromEntries(
+  Object.entries(VARIANTES_POR_DEFECTO).map(([clave, formas]) => [clave, formas[0]]),
+) as unknown as Textos
+
 export const PREGUNTAS_DATOS_POR_DEFECTO: Record<string, string> = {
-  codigo_pantalla: '¿Cuál es el código de tu pantalla? Si no lo conoces, dime dónde está instalada.',
-  foto: '¿Me puedes enviar una foto de cómo se ve la pantalla ahora?',
-  ciudad: '¿En qué ciudad está la pantalla?',
-  usuario_plataforma: '¿Con qué usuario entras a la plataforma?',
+  codigo_pantalla: 'El código de tu pantalla (si no lo tienes a la mano, dime dónde está instalada)',
+  foto: 'Una foto de cómo se ve la pantalla ahora',
+  ciudad: 'La ciudad donde está la pantalla',
+  usuario_plataforma: 'El usuario con el que entras a la plataforma',
 }
 
 const MAX_INTENTOS_POR_DEFECTO = 2
@@ -36,6 +61,12 @@ const MINUTOS_ABANDONO_POR_DEFECTO = 1440
 
 function texto(valor: unknown): string | null {
   return typeof valor === 'string' && valor.trim() ? valor.trim() : null
+}
+
+// Un texto o una lista de textos; null si no hay ninguno que sirva.
+function formas(valor: unknown): string[] | null {
+  const lista = (Array.isArray(valor) ? valor : [valor]).map(texto).filter((t) => t !== null)
+  return lista.length > 0 ? lista : null
 }
 
 function enteroPositivo(valor: unknown, porDefecto: number): number {
@@ -51,9 +82,11 @@ function horario(valor: unknown): Horario | null {
 
 export function armarConfiguracion(filas: { clave: string; valor: unknown }[]): Configuracion {
   const valores = new Map(filas.map((fila) => [fila.clave, fila.valor]))
+  const variantes = { ...VARIANTES_POR_DEFECTO }
   const textos = { ...TEXTOS_POR_DEFECTO }
   for (const clave of Object.keys(textos) as (keyof Textos)[]) {
-    textos[clave] = texto(valores.get(clave)) ?? textos[clave]
+    variantes[clave] = formas(valores.get(clave)) ?? variantes[clave]
+    textos[clave] = variantes[clave][0]!
   }
   const preguntasDatos = { ...PREGUNTAS_DATOS_POR_DEFECTO }
   const preguntas = valores.get('preguntas_datos')
@@ -65,6 +98,7 @@ export function armarConfiguracion(filas: { clave: string; valor: unknown }[]): 
   }
   return {
     textos,
+    variantes,
     preguntasDatos,
     maxIntentosFallidos: enteroPositivo(valores.get('max_intentos_fallidos'), MAX_INTENTOS_POR_DEFECTO),
     minutosParaAbandono: enteroPositivo(valores.get('minutos_para_abandono'), MINUTOS_ABANDONO_POR_DEFECTO),

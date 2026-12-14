@@ -129,36 +129,66 @@ async function atender(t: Turno) {
     await registrarConsulta(t, { resultado: 'escalada', articuloId: t.caso.articuloId, motor: MOTOR_PALABRA_CLAVE })
     return escalar(t, 'cliente_lo_pidio')
   }
+  if (!t.caso.datos.saludado) return saludar(t)
   if (pideMenu(texto)) return mostrarMenu(t)
   const esperando = t.caso.datos.esperando ?? 'problema'
   if (esperando === 'datos') return recibirDato(t)
-  if (!texto.trim()) return enviar(t, t.config.textos.mensaje_solo_texto)
+  if (!texto.trim() && !t.caso.datos.primer_mensaje) return enviar(t, decir(t, 'mensaje_solo_texto'))
   if (esperando === 'verificacion') return verificar(t)
   if (esperando === 'aclaracion') return elegirOpcion(t)
   if (esperando === 'menu') return elegirCategoria(t)
   return buscarProblema(t)
 }
 
+// La primera respuesta de cada caso es siempre el saludo, que pregunta el problema, dónde está
+// la pantalla y qué plataforma usan. Si el cliente ya contó su problema, se guarda para buscar
+// con eso cuando responda. (Si lo primero que pide es un asesor, se le pasa sin saludo.)
+async function saludar(t: Turno) {
+  const { caso, mensaje } = t
+  caso.datos.saludado = true
+  if (mensaje.texto.trim() && !esSaludo(mensaje.texto) && !pideMenu(mensaje.texto)) {
+    recordarProblema(caso, mensaje.texto)
+    caso.datos.primer_mensaje = mensaje.texto.trim().slice(0, 300)
+  }
+  return enviar(t, decir(t, 'mensaje_saludo'))
+}
+
 // ── Buscar el artículo ──────────────────────────────────────────────────────────────
 
 interface Busqueda {
+  // El texto con el que se buscó.
+  texto: string
   eleccion: Eleccion
   candidatos: Candidato[]
   ms: number
 }
 
-async function buscar(t: Turno): Promise<Busqueda> {
+async function buscar(t: Turno, texto = t.mensaje.texto): Promise<Busqueda> {
   const inicio = performance.now()
-  const { eleccion, candidatos } = await t.deps.motor.elegir(t.mensaje.texto)
-  return { eleccion, candidatos, ms: Math.round(performance.now() - inicio) }
+  const { eleccion, candidatos } = await t.deps.motor.elegir(texto)
+  return { texto, eleccion, candidatos, ms: Math.round(performance.now() - inicio) }
+}
+
+// Busca con lo que el cliente contó antes del saludo, si contó algo; si eso no coincide con
+// ningún artículo (o no hubo), con el mensaje de ahora. Va primero lo de antes porque la
+// respuesta al saludo ("está en la av. Amazonas") se parece por casualidad a un artículo.
+async function buscarConPrimerMensaje(t: Turno): Promise<Busqueda | undefined> {
+  const primero = t.caso.datos.primer_mensaje
+  delete t.caso.datos.primer_mensaje
+  if (!primero) return undefined
+  if (t.mensaje.texto.trim()) recordarProblema(t.caso, t.mensaje.texto)
+  const busqueda = await buscar(t, primero)
+  if (busqueda.eleccion.tipo !== 'ninguno' || !t.mensaje.texto.trim()) return busqueda
+  return buscar(t)
 }
 
 async function buscarProblema(t: Turno, busqueda?: Busqueda) {
   const { caso, mensaje, config } = t
-  if (!busqueda && esSaludo(mensaje.texto)) return enviar(t, config.textos.mensaje_saludo)
-  recordarProblema(caso, mensaje.texto)
-  const { eleccion, candidatos, ms } = busqueda ?? (await buscar(t))
-  const comun = { candidatos, motor: t.deps.motor.nombre, ms }
+  busqueda ??= await buscarConPrimerMensaje(t)
+  if (!busqueda && esSaludo(mensaje.texto)) return enviar(t, decir(t, 'mensaje_saludo'))
+  if (!busqueda) recordarProblema(caso, mensaje.texto)
+  const { texto, eleccion, candidatos, ms } = busqueda ?? (await buscar(t))
+  const comun = { texto, candidatos, motor: t.deps.motor.nombre, ms }
 
   if (eleccion.tipo === 'ninguno') {
     caso.intentosFallidos += 1
@@ -166,7 +196,7 @@ async function buscarProblema(t: Turno, busqueda?: Busqueda) {
     await registrarConsulta(t, { ...comun, resultado: escalarYa ? 'escalada' : 'sin_respuesta' })
     await enviarAviso(t, null)
     if (escalarYa) return escalar(t, 'sin_articulo')
-    return enviar(t, config.textos.mensaje_no_entendi)
+    return enviar(t, decir(t, 'mensaje_no_entendi'))
   }
   if (eleccion.tipo === 'aclarar') {
     caso.datos.consulta_id = await registrarConsulta(t, { ...comun, resultado: 'aclaracion' })
@@ -193,7 +223,7 @@ async function ofrecerOpciones(t: Turno, opciones: Candidato[]) {
   t.caso.datos.esperando = 'aclaracion'
   t.caso.datos.opciones = opciones.map((o) => o.articuloId)
   const lista = opciones.map((o, i) => `${i + 1}. ${o.titulo}`).join('\n')
-  return enviar(t, `${t.config.textos.mensaje_aclaracion}\n\n${lista}`)
+  return enviar(t, `${decir(t, 'mensaje_aclaracion')}\n\n${lista}`)
 }
 
 async function elegirOpcion(t: Turno) {
@@ -212,7 +242,7 @@ async function mostrarMenu(t: Turno) {
   t.caso.datos.esperando = 'menu'
   t.caso.datos.categorias = categorias.map((c) => c.id)
   const lista = categorias.map((c, i) => `${i + 1}. ${c.textoMenu}`).join('\n')
-  return enviar(t, `${t.config.textos.mensaje_menu}\n\n${lista}`)
+  return enviar(t, `${decir(t, 'mensaje_menu')}\n\n${lista}`)
 }
 
 async function elegirCategoria(t: Turno) {
@@ -261,15 +291,19 @@ async function iniciarArticulo(t: Turno, articulo: Articulo, consultaId: string 
   }
   if (primero) return enviarPaso(t, articulo, primero, true)
   caso.datos.esperando = 'verificacion'
-  return enviar(t, `${articulo.respuestaCorta}\n\n${t.config.textos.pregunta_resuelto}`)
+  return enviar(t, `${decir(t, 'frase_entendido')} ${articulo.respuestaCorta}\n\n${t.config.textos.pregunta_resuelto}`)
 }
 
-async function enviarPaso(t: Turno, articulo: Articulo, paso: Paso, conRespuestaCorta: boolean) {
-  const total = articulo.pasos.length
-  const numero = articulo.pasos.indexOf(paso) + 1
+// Un paso se escribe como lo diría una persona: sin "Paso 2 de 3". El primero empieza
+// reconociendo el problema; los siguientes, con una frase de "probemos otra cosa".
+async function enviarPaso(t: Turno, articulo: Articulo, paso: Paso, esElPrimero: boolean) {
   const partes: string[] = []
-  if (conRespuestaCorta && articulo.respuestaCorta) partes.push(articulo.respuestaCorta)
-  partes.push(total > 1 ? `Paso ${numero} de ${total}: ${paso.instruccion}` : paso.instruccion)
+  if (esElPrimero) {
+    partes.push([decir(t, 'frase_entendido'), articulo.respuestaCorta].filter(Boolean).join(' '))
+    partes.push(paso.instruccion)
+  } else {
+    partes.push(`${decir(t, 'frase_siguiente_paso')} ${paso.instruccion}`)
+  }
   partes.push(paso.verificacion ?? t.config.textos.pregunta_resuelto)
   t.caso.pasoActual = paso.orden
   t.caso.datos.esperando = 'verificacion'
@@ -296,7 +330,7 @@ async function verificar(t: Turno) {
     caso.intentosFallidos += 1
     if (caso.intentosFallidos >= config.maxIntentosFallidos) return escalar(t, 'no_funciono')
     // No quedó claro si se resolvió ("sí está conectado", "ok"): se repite la pregunta.
-    return enviar(t, `${pregunta}\n\n${config.textos.mensaje_pedir_si_o_no}`)
+    return enviar(t, `${decir(t, 'mensaje_pedir_si_o_no')} ${pregunta}`)
   }
   caso.intentosFallidos = 0
   if (respuesta === 'si') return resolver(t)
@@ -311,7 +345,7 @@ async function verificar(t: Turno) {
 async function resolver(t: Turno) {
   if (t.caso.datos.consulta_id) await t.deps.registro.actualizarConsulta(t.caso.datos.consulta_id, { util: true })
   cerrar(t.caso, 'resuelto_bot', t.ahora)
-  await enviar(t, t.config.textos.mensaje_resuelto)
+  await enviar(t, decir(t, 'mensaje_resuelto'))
   await t.deps.mensajero.cambiarEstado(t.mensaje.conversacionId, 'resolved')
 }
 
@@ -328,7 +362,7 @@ async function escalar(t: Turno, motivo: Motivo) {
     caso.datos.pedir = [...articulo.datosAPedir]
     caso.datos.motivo_pendiente = motivo
     const preguntas = articulo.datosAPedir.map((dato) => `• ${preguntaDeDato(t, dato)}`).join('\n')
-    return enviar(t, `${t.config.textos.mensaje_antes_de_datos}\n\n${preguntas}`)
+    return enviar(t, `${decir(t, 'mensaje_antes_de_datos')}\n\n${preguntas}`)
   }
   return escalarAhora(t, articulo, motivo)
 }
@@ -368,7 +402,7 @@ function esOtroProblema({ eleccion, candidatos }: Busqueda): boolean {
 }
 
 function preguntaDeDato(t: Turno, dato: string): string {
-  return t.config.preguntasDatos[dato] ?? `¿Me das este dato: ${dato.replaceAll('_', ' ')}?`
+  return t.config.preguntasDatos[dato] ?? dato.replaceAll('_', ' ')
 }
 
 async function escalarAhora(t: Turno, articulo: Articulo | null, motivo: Motivo) {
@@ -381,7 +415,8 @@ async function escalarAhora(t: Turno, articulo: Articulo | null, motivo: Motivo)
   caso.resumen = armarResumen(caso, articulo, motivo)
 
   const fuera = fueraDeHorario(config.horario, t.ahora)
-  await enviar(t, fuera ? `${config.textos.mensaje_escalamiento}\n\n${config.textos.mensaje_fuera_de_horario}` : config.textos.mensaje_escalamiento)
+  const aviso = decir(t, 'mensaje_escalamiento')
+  await enviar(t, fuera ? `${aviso}\n\n${decir(t, 'mensaje_fuera_de_horario')}` : aviso)
   await t.deps.mensajero.notaPrivada(t.mensaje.conversacionId, caso.resumen)
   await t.deps.mensajero.cambiarEstado(t.mensaje.conversacionId, 'open')
 }
@@ -440,18 +475,25 @@ async function articuloDelCaso(t: Turno): Promise<Articulo | null> {
 
 async function registrarConsulta(
   t: Turno,
-  datos: { resultado: Resultado; motor: string; candidatos?: Candidato[]; articuloId?: string | null; ms?: number },
+  datos: { resultado: Resultado; motor: string; texto?: string; candidatos?: Candidato[]; articuloId?: string | null; ms?: number },
 ): Promise<string> {
   return t.deps.registro.registrarConsulta({
     casoId: t.caso.id,
     mensajeId: t.mensaje.id,
-    texto: t.mensaje.texto,
+    texto: datos.texto ?? t.mensaje.texto,
     candidatos: datos.candidatos ?? [],
     articuloId: datos.articuloId ?? null,
     resultado: datos.resultado,
     motor: datos.motor,
     ms: datos.ms ?? 0,
   })
+}
+
+// El texto de sistema, en una de sus formas. Se elige con el id del mensaje: así cambia de un
+// mensaje a otro sin depender del azar (las pruebas saben qué esperar).
+function decir(t: Turno, clave: keyof Textos): string {
+  const formas = t.config.variantes[clave]
+  return formas[Math.abs(t.mensaje.id) % formas.length] ?? t.config.textos[clave]
 }
 
 function enviar(t: Turno, texto: string) {

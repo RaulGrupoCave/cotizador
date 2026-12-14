@@ -60,6 +60,11 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 | 2026-12-09 | `PAN-003`: la respuesta corta ya no repite los botones ("Es una falla conocida de las pantallas LG y se arregla con el control remoto."). Cambiado en `contenido/articulos/PAN-003.md` y guardado en Supabase real con `pnpm contenido:cargar --actualizar` (sigue `publicado`, sin `revisado_por`). |
 | 2026-12-09 | Después de pasar a un asesor el bot no responde (así está definido). Para seguir probando con la misma conversación hay que marcarla como resuelta en Chatwoot. |
 | 2026-12-09 | **El bot corre contra Supabase real**: reiniciado con `pnpm bot:iniciar` desde `bot/` (usa `bot/.env`), en una pestaña de terminal de la app; puerto 3002. `pnpm bot:iniciar` no recarga solo: tras cambiar código hay que detenerlo (Ctrl-C) y volver a arrancarlo. Los casos de las pruebas anteriores quedaron en la copia local, no en Supabase. |
+| 2026-12-14 | **Se retoman las pruebas de soporte** (decisión del usuario): la bandeja de WhatsApp "Cotizador bot pruebas" (id 2) había vuelto a "Cotizador" y se le asignó otra vez el bot "Soporte". "Prueba Web" (id 1) sigue con "Cotizador". La causa era `chatwoot_local/reconectar-meta.rb` (se corre al cambiar la URL del túnel), que siempre ponía "Cotizador"; desde ese día **respeta el bot que ya tenga la bandeja** y solo muestra cuál es. |
+| 2026-12-14 | **Bot confirmado contra Supabase real** con un mensaje por el chat web "Soporte Web pruebas" (conversación 20): respondió el paso 1 de `PAN-001` y el caso y la consulta quedaron guardados. Son datos de prueba: limpiarlos antes de salir a clientes. |
+| 2026-12-14 | **La bandeja de WhatsApp (id 2) se llama ahora "Soporte WhatsApp pruebas"** (pedido del usuario; antes "Cotizador bot pruebas", nombre que sigue en las notas viejas). Solo cambió el nombre: es el mismo número de prueba. Probado ese día por WhatsApp: el bot respondió y el mensaje quedó "leído". Si se devuelve al cotizador, cambiar también el nombre. |
+| 2026-12-14 | **Tono más humano** (pedido del usuario: que no parezca un robot). Ya no hay "Paso 1 de 3", ni "Respóndeme SÍ o NO", ni "escribe ASESOR": el primer paso empieza con `frase_entendido` + la respuesta corta, y los siguientes con `frase_siguiente_paso`; si el sí/no no queda claro va `mensaje_pedir_si_o_no` + la pregunta del paso en un solo párrafo. **Un texto de `configuracion` puede ser una lista**: el bot alterna las formas según el id del mensaje (`decir()` en `flujo.ts`, `variantes` en la configuración). Los datos para el asesor van como viñetas sin signos de pregunta. Textos nuevos en `configuracion.ts` y en `supabase/seed/06_textos_mas_humanos.sql`, que sí reemplaza los de los seeds 04 y 05. Decisión del agente: el bot **no dice que es una persona** ni se pone nombre, y tampoco dice que es un bot; sigue ofreciendo pasar a un asesor. |
+| 2026-12-14 | **El saludo es siempre la primera respuesta de cada caso** (pedido del usuario), aunque el cliente ya cuente su problema, y ahora también pregunta **dónde está la pantalla y qué plataforma usan**. Solo se salta si lo primero que pide es un asesor. Lo que el cliente escribió antes del saludo se guarda en `casos.datos.primer_mensaje`; cuando responde, el bot busca primero con eso y, si no coincide con ningún artículo, con la respuesta (`saludar` y `buscarConPrimerMensaje` en `flujo.ts`). La respuesta sobre el lugar y la plataforma no se separa en campos: llega al asesor dentro de "Lo que escribió el cliente". Reemplaza la regla anterior de "un saludo solo recibe `mensaje_saludo`": ahora lo recibe todo primer mensaje. El texto está en el seed 06, **aún sin enviar** (el usuario pidió corregir primero en local). |
 
 ## Supuestos (hechos por el agente, sin confirmar)
 
@@ -69,7 +74,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 
 ## Pendientes por confirmar con el usuario o el negocio
 
-- [ ] **Confirmar el bot contra Supabase real con un mensaje de prueba** (WhatsApp o widget): el caso y la consulta deben quedar en `soporte.casos` y `soporte.consultas`. Esos datos de prueba hay que limpiarlos antes de salir a clientes.
+- [ ] **Limpiar los datos de prueba** de `soporte.casos` y `soporte.consultas` antes de salir a clientes.
 - [ ] **Lo que dejó ver la prueba por WhatsApp del 2026-12-09** (conversaciones 3 y 6 a 11 de Chatwoot local) y sigue abierto. Las fallas del "sí", de los datos y la repetición de `PAN-003` ya están arregladas (ver Decisiones).
   - **`PAN-002` y `PAN-003` se confunden** (conversación 8): a "La pantalla esta encendida pero no muestra publicidad" el bot ofreció "1. La pantalla LG no muestra el contenido / 2. La pantalla está en negro" y el usuario eligió la 2. Falta saber con soporte qué ve el cliente cuando falla la LG, y si conviene quitar "LG" del título.
   - Los mensajes copiados del texto del artículo sacan puntaje 1.00; con otras palabras salió 0.70–0.83. Para medir de verdad hacen falta mensajes de clientes (Fase 4).
@@ -86,7 +91,8 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 - [ ] **Chatwoot local y de producción contra la misma base**: `casos` se identifica por `chatwoot_conversation_id`, que se repite entre instalaciones de Chatwoot. Usar proyectos de Supabase distintos para pruebas y producción, o limpiar los datos de prueba antes de salir.
 - [ ] Crear el bucket `soporte-medios` en Storage cuando haya fotos o manuales que subir.
 - [ ] **Devolver la bandeja de WhatsApp al bot "Cotizador"** al terminar la prueba de soporte (comando en Decisiones).
-- [ ] **Enviar el seed 05** a Supabase (`supabase db push --include-seed`) y revisar esos textos con el negocio.
+- [ ] **Enviar el seed 06** a Supabase (`supabase db push --include-seed`; el 05 ya estaba enviado, comprobado el 2026-12-14) y reiniciar el bot. Hasta entonces el bot real usa los textos viejos, menos `frase_entendido` y `frase_siguiente_paso`, que salen del respaldo del código. Revisar los textos con el negocio.
+- [ ] **¿El bot se presenta con un nombre?** y qué responde si el cliente pregunta si habla con una persona. Hoy no dice ni una cosa ni la otra.
 - [ ] **Motor de respuesta**: reglas, IA o ambas (PLAN Fase 4).
 - [ ] **Canal**: ¿WhatsApp? ¿Con qué número? ¿También chat dentro de la plataforma?
 - [ ] **Empresa y marca** que da el soporte, y nombre con el que se presenta el bot.
@@ -104,7 +110,7 @@ Memoria compartida del proyecto. Leer siempre al empezar. Mantenerla corta: lo v
 Detalle completo en [../chatwoot_local/plan-chatwoot-selfhost.md](../chatwoot_local/plan-chatwoot-selfhost.md).
 
 - Está en `C:\Users\Personal\Documents\Trabajo\GrupoCave\bots_whatsapp\chatwoot_local\` (en el repo desde el 2026-12-11; el `.env` sigue fuera de git; el proyecto de Docker sigue llamándose `chatwoot-local`). Se abre en `http://localhost:3000`. Usa unos 3–4 GB de RAM: apagarlo con `docker compose stop` cuando no se use.
-- Ya tiene el Agent Bot **"Cotizador"** y las bandejas "Prueba Web" y "Cotizador bot pruebas" de la v1. **No cambiarlos.** Soporte crea su propio bot y su propia bandeja.
+- Ya tiene el Agent Bot **"Cotizador"** y las bandejas "Prueba Web" y la de WhatsApp (id 2, hoy prestada a soporte como "Soporte WhatsApp pruebas") de la v1. **No cambiarlos** sin que el usuario lo pida. Soporte crea su propio bot y su propia bandeja.
 - El bot de la v1 usa el puerto `3001`. El de soporte usará el **`3002`**.
 - Chatwoot llama al bot por `http://host.docker.internal:<puerto>`. Para que funcione hicieron falta dos ajustes, ya aplicados:
   - `SAFE_FETCH_ALLOW_PRIVATE_NETWORK=true` en el `.env` de Chatwoot (solo pruebas locales).

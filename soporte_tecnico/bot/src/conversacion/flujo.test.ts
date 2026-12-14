@@ -83,7 +83,13 @@ function crearConocimientoFalso(avisos: Aviso[] = []): Conocimiento {
       return avisos
     },
     async configuracion() {
-      return armarConfiguracion([])
+      // Una sola forma de cada frase, para que las pruebas sepan qué esperar.
+      return armarConfiguracion([
+        { clave: 'frase_entendido', valor: 'Entiendo.' },
+        { clave: 'frase_siguiente_paso', valor: 'Probemos otra cosa.' },
+        { clave: 'mensaje_pedir_si_o_no', valor: 'No me quedó claro.' },
+        { clave: 'mensaje_resuelto', valor: '¡Qué bueno que ya quedó!' },
+      ])
     },
   }
 }
@@ -135,20 +141,24 @@ async function cliente(texto: string, adjuntos = 0): Promise<Salida[]> {
 const textos = (s: Salida[]) => s.filter((x) => x.tipo === 'texto').map((x) => x.texto)
 const caso = () => registro.casos.at(-1)!
 
-beforeEach(() => preparar())
+// Cada prueba empieza con el saludo ya dado: la primera respuesta del bot siempre es el saludo.
+beforeEach(async () => {
+  preparar()
+  await cliente('hola')
+})
 
 describe('artículo con pasos', () => {
   it('envía los pasos uno por uno y cierra si funciona', async () => {
     const primero = await cliente('la pantalla está en negro')
-    expect(textos(primero)).toEqual(['Suele ser la energía.\n\nPaso 1 de 2: Revisa que esté enchufada.\n\n¿Ya se ve la imagen?'])
+    expect(textos(primero)).toEqual(['Entiendo. Suele ser la energía.\n\nRevisa que esté enchufada.\n\n¿Ya se ve la imagen?'])
     expect(caso().estado).toBe('bot')
     expect(caso().pasoActual).toBe(1)
 
     const segundo = await cliente('no, sigue igual')
-    expect(textos(segundo)[0]).toBe('Paso 2 de 2: Apágala y enciéndela.\n\n¿Con esto se resolvió?')
+    expect(textos(segundo)[0]).toBe('Probemos otra cosa. Apágala y enciéndela.\n\n¿Te funcionó?')
 
     const final = await cliente('sí, ya se ve')
-    expect(textos(final)[0]).toContain('se resolvió')
+    expect(textos(final)[0]).toContain('ya quedó')
     expect(final.at(-1)).toEqual({ tipo: 'estado', texto: 'resolved' })
     expect(caso().estado).toBe('resuelto_bot')
     expect(caso().cerradoEn).not.toBeNull()
@@ -162,12 +172,12 @@ describe('artículo con pasos', () => {
     const pedido = await cliente('no')
     expect(textos(pedido)).toHaveLength(1)
     expect(textos(pedido)[0]).toContain('en un solo mensaje')
-    expect(textos(pedido)[0]).toContain('• ¿Cuál es el código de tu pantalla?')
-    expect(textos(pedido)[0]).toContain('• ¿En qué ciudad está la pantalla?')
+    expect(textos(pedido)[0]).toContain('• El código de tu pantalla')
+    expect(textos(pedido)[0]).toContain('• La ciudad donde está la pantalla')
     expect(caso().estado).toBe('bot')
 
     const escalado = await cliente('PAN-123, en Quito')
-    expect(textos(escalado)[0]).toContain('Te paso con un asesor')
+    expect(textos(escalado)[0]).toContain('te paso con un asesor')
     const nota = escalado.find((s) => s.tipo === 'nota')!.texto
     expect(nota).toContain('Los pasos del bot no resolvieron')
     expect(nota).toContain('EJ-001')
@@ -189,7 +199,7 @@ describe('artículo con pasos', () => {
 
   it('si la respuesta no es sí ni no, la vuelve a pedir y luego escala', async () => {
     await cliente('pantalla en negro')
-    expect(textos(await cliente('mmm'))[0]).toContain('Respóndeme SÍ')
+    expect(textos(await cliente('mmm'))[0]).toBe('No me quedó claro. ¿Ya se ve la imagen?')
     const segunda = await cliente('qué?')
     expect(textos(segunda)[0]).toContain('en un solo mensaje')
   })
@@ -198,12 +208,12 @@ describe('artículo con pasos', () => {
   it('un "sí" que habla del paso y no del resultado no cierra el caso: repite la pregunta', async () => {
     await cliente('pantalla en negro')
     const salida = await cliente('Si esta enchufada')
-    expect(textos(salida)).toEqual([expect.stringMatching(/^¿Ya se ve la imagen\?\n\nRespóndeme SÍ/)])
+    expect(textos(salida)).toEqual(['No me quedó claro. ¿Ya se ve la imagen?'])
     expect(caso().estado).toBe('bot')
     expect(caso().pasoActual).toBe(1)
 
     const final = await cliente('Si se ve')
-    expect(textos(final)[0]).toContain('se resolvió')
+    expect(textos(final)[0]).toContain('ya quedó')
     expect(caso().estado).toBe('resuelto_bot')
   })
 
@@ -243,7 +253,7 @@ describe('pasar a un asesor', () => {
     const salida = await cliente('me sale licencia caducada')
     expect(textos(salida)).toEqual([
       'La licencia venció. Eso lo revisa un asesor.',
-      expect.stringContaining('¿Con qué usuario entras a la plataforma?'),
+      expect.stringContaining('• El usuario con el que entras a la plataforma'),
     ])
     expect(registro.consultas[0]).toMatchObject({ resultado: 'escalada', articuloId: 'a-licencia' })
     const final = await cliente('usuario123')
@@ -255,7 +265,7 @@ describe('pasar a un asesor', () => {
   it('si en vez de los datos cuenta otro problema, lo anota como problema y escala igual', async () => {
     await cliente('me sale licencia caducada')
     const salida = await cliente('la pantalla está en negro')
-    expect(textos(salida)).toEqual([expect.stringContaining('Te paso con un asesor')])
+    expect(textos(salida)).toEqual([expect.stringContaining('te paso con un asesor')])
     const nota = salida.find((s) => s.tipo === 'nota')!.texto
     expect(nota).toContain('Lo que escribió el cliente: "me sale licencia caducada / la pantalla está en negro"')
     expect(nota).toContain('Datos pedidos, sin respuesta: usuario de la plataforma.')
@@ -284,13 +294,13 @@ describe('pasar a un asesor', () => {
   it('ASESOR mientras se esperan los datos escala sin volver a pedirlos', async () => {
     await cliente('me sale licencia caducada')
     const salida = await cliente('asesor')
-    expect(textos(salida)).toEqual([expect.stringContaining('Te paso con un asesor')])
+    expect(textos(salida)).toEqual([expect.stringContaining('te paso con un asesor')])
     expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('Datos pedidos, sin respuesta')
     expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'cliente_lo_pidio' })
   })
 
   it('sin artículo responde "no entendí" y al segundo intento escala', async () => {
-    expect(textos(await cliente('cuánto cuesta una pantalla nueva'))[0]).toContain('No estoy seguro')
+    expect(textos(await cliente('cuánto cuesta una pantalla nueva'))[0]).toContain('no te entendí bien')
     expect(registro.consultas[0]).toMatchObject({ resultado: 'sin_respuesta' })
     const salida = await cliente('quiero comprar otra')
     expect(salida.find((s) => s.tipo === 'nota')!.texto).toContain('no encontró una solución')
@@ -305,7 +315,7 @@ describe('pasar a un asesor', () => {
     const errores: string[] = []
     deps.registrarError = (m) => errores.push(m)
     const salida = await cliente('pantalla en negro')
-    expect(textos(salida)[0]).toContain('Tuve un problema')
+    expect(textos(salida)[0]).toContain('se me presentó un inconveniente')
     expect(salida.at(-1)).toEqual({ tipo: 'estado', texto: 'open' })
     expect(caso()).toMatchObject({ estado: 'escalado', motivo: 'error_bot' })
     expect(errores[0]).toContain('sin conexión')
@@ -318,7 +328,7 @@ describe('aclarar y menú', () => {
     expect(textos(salida)[0]).toContain('1. La pantalla no muestra contenido\n2. La pantalla está en negro')
     expect(registro.consultas[0]).toMatchObject({ resultado: 'aclaracion' })
     const paso = await cliente('2')
-    expect(textos(paso)[0]).toContain('Paso 1 de 2: Revisa que esté enchufada.')
+    expect(textos(paso)[0]).toContain('Revisa que esté enchufada.')
     expect(registro.consultas[0]).toMatchObject({ articuloId: 'a-negro' })
   })
 
@@ -328,20 +338,46 @@ describe('aclarar y menú', () => {
     const opciones = await cliente('1')
     expect(textos(opciones)[0]).toContain('1. La pantalla está en negro\n2. La pantalla no muestra contenido')
     const paso = await cliente('2')
-    expect(textos(paso)[0]).toBe('Presiona Home y OK dos veces.\n\n¿Ya sale el contenido?')
+    expect(textos(paso)[0]).toBe('Entiendo.\n\nPresiona Home y OK dos veces.\n\n¿Ya sale el contenido?')
   })
 })
 
 describe('casos y conversación', () => {
   it('un saludo solo recibe el saludo, sin registrar consulta', async () => {
-    expect(textos(await cliente('Hola, buenas tardes'))[0]).toContain('soy el asistente de soporte')
+    expect(textos(await cliente('Hola, buenas tardes'))[0]).toContain('Gracias por escribir a soporte')
     expect(registro.consultas).toHaveLength(0)
+  })
+
+  it('el primer mensaje siempre recibe el saludo, aunque ya cuente el problema', async () => {
+    preparar()
+    const saludo = await cliente('la pantalla está en negro')
+    expect(textos(saludo)).toEqual([expect.stringContaining('dónde está la pantalla y qué plataforma usan')])
+    expect(registro.consultas).toHaveLength(0)
+    // Con la respuesta al saludo, busca con el problema que ya había contado.
+    const paso = await cliente('Estamos en Quito y usamos la plataforma web')
+    expect(textos(paso)[0]).toContain('Revisa que esté enchufada.')
+    expect(caso().articuloId).toBe('a-negro')
+    expect(registro.consultas[0]).toMatchObject({ texto: 'la pantalla está en negro', articuloId: 'a-negro' })
+    expect(caso().datos.problema).toBe('la pantalla está en negro / Estamos en Quito y usamos la plataforma web')
+  })
+
+  it('si lo primero no era un problema conocido, busca con la respuesta al saludo', async () => {
+    preparar()
+    await cliente('necesito ayuda por favor')
+    const paso = await cliente('en Quito, la pantalla está en negro')
+    expect(caso().articuloId).toBe('a-negro')
+    expect(textos(paso)[0]).toContain('Revisa que esté enchufada.')
+  })
+
+  it('una foto como primer mensaje también recibe el saludo', async () => {
+    preparar()
+    expect(textos(await cliente('', 1))[0]).toContain('Gracias por escribir a soporte')
   })
 
   it('no procesa dos veces el mismo mensaje', async () => {
     await atenderMensaje({ id: 99, conversacionId: 7, inboxId: 2, texto: 'pantalla en negro', adjuntos: 0 }, deps)
     await atenderMensaje({ id: 99, conversacionId: 7, inboxId: 2, texto: 'pantalla en negro', adjuntos: 0 }, deps)
-    expect(textos(salidas)).toHaveLength(1)
+    expect(textos(salidas)).toHaveLength(2) // el saludo de antes y una sola respuesta
   })
 
   it('un agradecimiento después de resolver no abre un caso nuevo', async () => {
@@ -361,8 +397,9 @@ describe('casos y conversación', () => {
   it('un caso sin actividad por mucho tiempo se da por abandonado', async () => {
     await cliente('pantalla en negro')
     ahora = new Date(ahora.getTime() + 25 * 60 * 60 * 1000)
-    await cliente('licencia caducada')
+    expect(textos(await cliente('licencia caducada'))[0]).toContain('Gracias por escribir a soporte')
     expect(registro.casos.map((c) => c.estado)).toEqual(['abandonado', 'bot'])
+    await cliente('en Quito')
     expect(caso().articuloId).toBe('a-licencia')
   })
 
@@ -373,7 +410,7 @@ describe('casos y conversación', () => {
   })
 
   it('una foto sin texto recibe el mensaje de "solo texto"', async () => {
-    expect(textos(await cliente('', 1))[0]).toContain('solo puedo leer mensajes de texto')
+    expect(textos(await cliente('', 1))[0]).toContain('solo puedo revisar mensajes escritos')
   })
 })
 
@@ -382,6 +419,7 @@ describe('avisos', () => {
 
   it('el bot informa el aviso antes de los pasos, una sola vez por caso', async () => {
     preparar([aviso('pantalla')])
+    await cliente('hola')
     const salida = await cliente('pantalla en negro')
     expect(textos(salida)[0]).toBe('Aviso pantalla')
     expect(textos(salida)).toHaveLength(2)
