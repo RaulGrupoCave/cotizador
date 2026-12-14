@@ -19,8 +19,9 @@ const lista = (numero: string, fecha: string) =>
   armarCotizacion({
     numero,
     fecha: new Date(fecha),
+    fechaEmision: new Date('2026-12-10T17:00:00Z'),
     empresa: buscarEmpresa('duoprint')!,
-    cliente: { nombre: 'Cliente Prueba', identificacion: '1710034065001', direccion: 'Quito' },
+    cliente: { nombre: 'Cliente Prueba', identificacion: '1710034065001', direccion: 'Quito', telefono: '0991234567' },
     items: [
       { producto: { codigo: 'A', nombre: 'Letrero', unidad: 'm²', precioCentavos: 10000, gravaIva: true }, cantidad: 2.5, descripcion: 'Rojo' },
       { producto: { codigo: 'B', nombre: 'Libro', unidad: 'unidad', precioCentavos: 1000, gravaIva: false }, cantidad: 1 },
@@ -30,6 +31,7 @@ const lista = (numero: string, fecha: string) =>
     ejecutivo: { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '0999999999' },
     formaPago: '50 % anticipo',
     observacion: 'Entrega en 5 días',
+    terminos: 'Garantía de 1 año',
   })
 
 const web = (cambios: Partial<CotizacionGuardada> = {}): CotizacionGuardada => ({

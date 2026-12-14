@@ -64,6 +64,16 @@ describe('correo', () => {
     expect(validarCliente({ ...base, correo: 'ana@' })).toEqual({ correo: 'Correo no válido' })
   })
 
+  it('el teléfono del cliente es opcional, pero si se escribe debe ser válido', () => {
+    const base = { nombre: 'Ana', direccion: 'Quito', identificacion: '1710034065' }
+    for (const telefono of ['', '04 601-8410', '+593 99 123 4567', '(02) 2345678']) {
+      expect(validarCliente({ ...base, telefono })).toEqual({})
+    }
+    for (const telefono of ['123', 'no tiene', '099123456789012345']) {
+      expect(validarCliente({ ...base, telefono })).toEqual({ telefono: 'Teléfono no válido' })
+    }
+  })
+
   it('el asesor necesita nombre y correo; la forma de pago no puede quedar vacía', () => {
     expect(validarDatosCotizacion({ nombre: '', correo: '', telefono: '' }, ' ')).toEqual({
       nombre: 'Ingresa tu nombre',

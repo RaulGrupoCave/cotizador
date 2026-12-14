@@ -16,9 +16,9 @@ Una app web pensada para el celular donde el usuario escoge la empresa emisora, 
 ## Flujo del usuario
 
 ```
-[Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Productos / cantidades / descripción / observación]
-        → [4. Asesor y forma de pago] → [5. Previsualización y totales]
-        → [6. Generar PDF: descargar / compartir]
+[Inicio] → [1. Escoger empresa] → [2. Datos del cliente] → [3. Detalle: fechas y forma de pago]
+        → [4. Productos / cantidades / descripción] → [5. Observaciones y términos]
+        → [6. Previsualización y totales] → [Generar PDF: descargar / compartir]
                                          ↓
                        [Historial común: cotizaciones del bot y de la web]
 ```
@@ -93,6 +93,8 @@ Una app web pensada para el celular donde el usuario escoge la empresa emisora, 
 - [x] (2026-12-10) La descripción general pasa a llamarse **Observación**, y cada producto tiene su **descripción opcional** (app: campo debajo de cada producto agregado; bot: después de *LISTO*). En el PDF va debajo del nombre del producto.
 - [x] (2026-12-10) Bot: **nombre, RUC/cédula, dirección y correo (opcional) del cliente en un solo mensaje** (uno por línea, o separados por comas; acepta etiquetas como "RUC:" o "Correo:").
 - [x] (2026-12-10) Bot: pide nombre y correo del asesor la primera vez y los recuerda por contacto (*MIS DATOS* para cambiarlos).
+- [x] (2026-12-14) **Página web reorganizada**: (1) Empresa y asesor, (2) Datos del cliente con teléfono, (3) Detalle con fecha de emisión y validez editables y forma de pago, (4) Productos, (5) Observaciones y términos y condiciones, (6) Previsualización. El PDF y el historial incluyen los campos nuevos. (Los números de card de los puntos anteriores son de la distribución vieja.)
+- [x] (2026-12-14) Bot: teléfono del cliente, términos y condiciones, y *FECHAS* para cambiar la emisión o la validez. Detalle en [Plan-bot.md](Plan-bot.md).
 - [x] (2026-12-10) Validez 30 días y fechas/hora en zona de Ecuador (`dd/mm/aaaa`).
 
 **Aceptación:** el PDF se ve bien en celular y al imprimir en A4; se puede compartir por WhatsApp desde Android.
@@ -179,7 +181,7 @@ Objetivo: que haya los menos fallos posibles al armar las cotizaciones. Reglas e
 
 - [ ] Datos que faltan (descripción corta, correo general, teléfono de Positronics, prefijos `DC`/`PS`) — ver pendientes en MEMORY.md.
 - [ ] Numeración (¿formato del sistema `DUO-0088`?) y texto de condiciones por empresa — ver MEMORY.md.
-- [ ] (Si el negocio lo pide) teléfono, pasaporte y observaciones del cliente.
+- [ ] (Si el negocio lo pide) pasaporte y observaciones del cliente.
 - [ ] (Si el negocio lo pide) productos que no están en la lista, escribiendo nombre y precio a mano.
 
 ## Para la v2

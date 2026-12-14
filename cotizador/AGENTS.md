@@ -8,9 +8,9 @@ Leer siempre [MEMORY.md](MEMORY.md) (hechos y decisiones que siempre hay que ten
 Aplicación web para **generar cotizaciones en PDF**. Un usuario:
 
 1. **Escoge la empresa** que emite la cotización. Son 4: **Duocell, DuoPrint, Positronics y TechLed**; cada una tiene su propio logo, datos, color y lista de precios.
-2. **Ingresa los datos del cliente**: nombre / razón social, cédula o RUC, dirección y correo (opcional).
-3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad y una **descripción opcional por producto**), una **observación** general opcional y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
-4. **Ingresa sus datos de asesor** (nombre, correo, teléfono) y la forma de pago; el asesor se recuerda en el dispositivo.
+2. **Ingresa los datos del cliente**: nombre / razón social, cédula o RUC, dirección, teléfono y correo (estos dos opcionales).
+3. **Agrega los productos o servicios** a cotizar, tomados de la lista de precios de la empresa escogida (cantidad y una **descripción opcional por producto**), **observaciones** y **términos y condiciones** opcionales y, para clientes especiales, el **precio especial total a cobrar** — nunca un % de descuento.
+4. **Ingresa sus datos de asesor** (nombre, correo, teléfono), que se recuerdan en el dispositivo, y el detalle: fecha de emisión, validez y forma de pago.
 5. **Revisa la previsualización y genera/descarga/comparte el PDF** de la cotización con los datos y precios de esa empresa.
 
 Además hay un **bot de WhatsApp** (`bot/`) que arma la misma cotización conversando paso a paso y envía **el mismo PDF**. Lo usan **solo los vendedores** del grupo; una persona revisa las conversaciones en Chatwoot e interviene si hace falta. Detalle en [PLAN_CHATWOOT.md](PLAN_CHATWOOT.md) y MEMORY.md.
@@ -69,6 +69,7 @@ cotizador/
         cotizacion.ts    # armarCotizacion(): cotización final (app y bot)
         historial.ts     # tipos y validación del historial común (bot y web)
         hoja.ts          # textos de la hoja compartidos por la previsualización y el PDF
+        fechas.ts        # fecha de emisión y validez que cambia el vendedor (web y bot)
         formato.ts       # fechas (hora de Ecuador), cantidades, nombres de archivo
         validaciones.ts  # cédula / RUC Ecuador, correo, datos del asesor
         buscar.ts        # normalizar texto y filtrar productos (buscador de la web y bot)
@@ -85,11 +86,11 @@ cotizador/
       App.tsx            # flujo de pasos
       config/precios.ts  # carga las listas CSV del núcleo con import.meta.glob (Vite)
       features/
-        empresa/         # pantalla de selección de empresa
-        cliente/         # card 1: datos del cliente
-        items/           # card 2: buscador, productos, cantidades y observación (entradas.ts)
-        asesor/          # card 3: asesor y forma de pago
-        cotizacion/      # pantalla, previsualización (HojaCotizacion) y vista final
+        empresa/         # pantalla de selección de empresa y card 1 (empresa escogida)
+        asesor/          # datos del asesor, dentro del card 1
+        cliente/         # card 2: datos del cliente
+        items/           # card 4: buscador, productos y cantidades (entradas.ts)
+        cotizacion/      # pantalla, card 3 (detalle: fechas y forma de pago), card 5 (observaciones y términos), previsualización (HojaCotizacion) y vista final
         pdf/             # AccionesEntrega y compartir.ts: descargar / WhatsApp / correo
         historial/       # lista y detalle de las cotizaciones del bot y de la web
         navegacion/      # panel lateral: Nueva cotización / Historial
@@ -160,9 +161,9 @@ cotizador/
 - El diseño copia el de las cotizaciones del sistema del grupo. Orden del PDF:
   1. Logo a la izquierda y, **a su derecha y a la misma altura** (alineados a la derecha): razón social, RUC, dirección, teléfono, **correo del asesor** y web.
   2. Franja **COTIZACIÓN** con el número en el color de la empresa.
-  3. Cliente (nombre, RUC/cédula, dirección, correo) junto a **fecha de emisión, válida hasta, forma de pago y ejecutivo**.
+  3. Cliente (nombre, RUC/cédula, dirección, teléfono, correo) junto a **fecha de emisión, válida hasta, forma de pago y ejecutivo**.
   4. Tabla `# / Descripción / Cant. / P. unit. / Desc. / Subtotal`; la descripción de cada producto (si tiene) va debajo de su nombre, más pequeña y en gris.
-  5. Subtotal, Descuento (solo si hay), IVA y franja **TOTAL USD**; **Observación** (si hay) y notas/condiciones si la empresa tiene.
+  5. Subtotal, Descuento (solo si hay), IVA y franja **TOTAL USD**; **Observaciones** y **Términos y condiciones** (si hay) y notas/condiciones si la empresa tiene.
   6. Pie: nombre, correo, teléfono y dirección del **asesor** + web de la empresa, y el nombre del cliente.
   7. Franja gris: "Cotización N° … - Generada el dd/mm/aaaa a las hh:mm" y razón social | RUC.
 - Fechas y horas siempre en hora de Ecuador (`America/Guayaquil`), aunque el bot corra en otro servidor.

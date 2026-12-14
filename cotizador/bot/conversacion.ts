@@ -7,11 +7,17 @@ import {
 import { buscarEmpresa, EMPRESAS } from '@cotizador/nucleo/config/empresas'
 import { IVA_PORCENTAJE } from '@cotizador/nucleo/config/impuestos'
 import { calcularCotizacion } from '@cotizador/nucleo/domain/calculos'
-import { LARGO_MAXIMO_DESCRIPCION_PRODUCTO, LARGO_MAXIMO_OBSERVACION, limpiarTexto } from '@cotizador/nucleo/domain/cotizacion'
+import {
+  LARGO_MAXIMO_DESCRIPCION_PRODUCTO,
+  LARGO_MAXIMO_OBSERVACION,
+  LARGO_MAXIMO_TERMINOS,
+  limpiarTexto,
+} from '@cotizador/nucleo/domain/cotizacion'
 import { formatearDolares } from '@cotizador/nucleo/domain/dinero'
-import { formatearCantidad } from '@cotizador/nucleo/domain/formato'
+import { resolverFechas, type FechasEscritas, type FechasResueltas } from '@cotizador/nucleo/domain/fechas'
+import { formatearCantidad, formatearFecha } from '@cotizador/nucleo/domain/formato'
 import type { IdEmpresa, ItemCotizacion } from '@cotizador/nucleo/domain/tipos'
-import { esCorreoValido, validarIdentificacion } from '@cotizador/nucleo/domain/validaciones'
+import { esCorreoValido, esTelefonoValido, validarIdentificacion } from '@cotizador/nucleo/domain/validaciones'
 import { normalizar } from '@cotizador/nucleo/domain/buscar'
 import { obtenerProductos } from './catalogo'
 import { catalogoDe, interpretarPedidos, todosLosProductos } from './interpretar'
@@ -27,11 +33,13 @@ export type Paso =
   | 'elegir'
   /** Descripción opcional de cada producto (después de DESCRIBIR o LISTO). */
   | 'descripciones'
-  /** Nombre, RUC/cédula, dirección y correo (opcional) del cliente, en un solo mensaje. */
+  /** Nombre, RUC/cédula, dirección, teléfono y correo (estos dos opcionales) del cliente, en un solo mensaje. */
   | 'cliente'
   /** Solo para borradores de la versión anterior (antes el correo se pedía aparte). */
   | 'correo'
   | 'observacion'
+  /** Términos y condiciones (opcional). */
+  | 'terminos'
   /** Forma de pago: se elige de una lista numerada (FORMAS_PAGO). */
   | 'formaPago'
   /** Se eligió "Otra": la forma de pago se escribe. */
@@ -39,6 +47,8 @@ export type Paso =
   | 'asesorNombre'
   | 'asesorCorreo'
   | 'confirmar'
+  /** Desde el resumen se escribió FECHAS: cambiar la fecha de emisión y/o la validez. */
+  | 'fechas'
 
 /** Asesor que arma la cotización por WhatsApp (sale en el PDF). Se recuerda por contacto. */
 export interface AsesorBot {
@@ -53,10 +63,14 @@ export interface Borrador {
   /** Productos escritos antes de elegir la empresa: se agregan apenas se elige. */
   textoPendiente?: string
   items: { codigo: string; cantidad: number; descripcion?: string }[]
-  cliente: { nombre?: string; identificacion?: string; direccion?: string; correo?: string }
+  cliente: { nombre?: string; identificacion?: string; direccion?: string; telefono?: string; correo?: string }
   /** Observación general de la cotización (opcional). */
   observacion?: string
+  /** Términos y condiciones (opcional). */
+  terminos?: string
   formaPago?: string
+  /** Fechas cambiadas con FECHAS ("aaaa-mm-dd"). Sin cambios: hoy y los días de validez de la empresa. */
+  fechas?: FechasEscritas
   /** Asesor con el que se va a generar el PDF (el guardado del contacto o el que acaba de escribir). */
   asesor?: AsesorBot
   /** Nombre del asesor mientras se pide su correo. */
@@ -96,6 +110,9 @@ const PREGUNTA_MAS_PRODUCTOS = [
 const PALABRAS_SI = ['si', 'sii', 's', 'ok', 'okay', 'dale', 'confirmo', 'confirmar', 'correcto', 'de acuerdo', 'generar', 'si generar']
 const PALABRAS_SIN_CORREO = ['no', 'no tiene', 'no tengo', 'ninguno', 'ninguna', 'sin correo', 'omitir', 'saltar', 'n a', 'na']
 const PALABRAS_SIN_OBSERVACION = [...PALABRAS_SIN_CORREO, 'sin observacion', 'sin observaciones', 'nada', 'ninguna observacion']
+const PALABRAS_SIN_TERMINOS = [...PALABRAS_SIN_OBSERVACION, 'sin terminos', 'sin condiciones', 'sin terminos y condiciones', 'sin terminos ni condiciones']
+/** En el resumen: cambiar la fecha de emisión o la validez. */
+const PALABRAS_FECHAS = ['fechas', 'fecha', 'cambiar fechas', 'cambiar fecha', 'cambiar las fechas', 'cambiar la fecha', 'validez', 'valida hasta']
 const PALABRAS_BORRAR = ['borrar', 'quitar', 'sin descripcion', 'eliminar']
 /** "2 en horario nocturno", "2) …", "2. …", "2- …": número del producto + su descripción. */
 const NUMERO_DE_PRODUCTO = /^\s*(\d{1,2})\s*[).:-]?\s+([\s\S]+)$/
@@ -139,7 +156,7 @@ const PALABRAS_MIS_DATOS = ['mis datos', 'cambiar mis datos', 'cambiar datos', '
  * Pasos donde se escribe texto libre: ahí "persona", "agente"… dentro de una frase no piden un humano
  * (solo el mensaje "ASESOR" a secas). En los datos del asesor, nunca.
  */
-const PASOS_TEXTO_LIBRE: Paso[] = ['descripciones', 'cliente', 'observacion', 'formaPagoOtra', 'asesorNombre', 'asesorCorreo']
+const PASOS_TEXTO_LIBRE: Paso[] = ['descripciones', 'cliente', 'observacion', 'terminos', 'formaPagoOtra', 'asesorNombre', 'asesorCorreo']
 /** Pasos de versiones anteriores del bot que pueden quedar guardados en borradores abiertos. */
 const PASOS_ANTERIORES: Record<string, Paso> = {
   nombre: 'cliente',
@@ -250,6 +267,11 @@ function listaProductos(empresaId: IdEmpresa): string[] {
     '',
     'Precios sin IVA. Escribe el producto y la cantidad, o el código.',
   ]
+  return partirMensaje(lineas)
+}
+
+/** Junta las líneas en un mensaje, o en varios si no caben en uno de WhatsApp. */
+function partirMensaje(lineas: string[]): string[] {
   const mensajes: string[] = []
   let actual = ''
   for (const linea of lineas) {
@@ -299,23 +321,44 @@ function comoIdentificacion(texto: string): string | undefined {
 const ETIQUETA_CORREO = /^(?:correo(?:\s*electr[oó]nico)?|e-?mail|mail)\s*[:=]?\s*/i
 const SIN_CORREO = [...PALABRAS_SIN_CORREO, 'no tiene correo', 'sin email', 'no tiene email']
 
+/** "Teléfono:", "Tel.", "Telf:", "Celular", "Cel:"… con dos puntos, o pegada al número (no "Celular Express"). */
+const ETIQUETA_TELEFONO = /^(?:tel[eé]fono|telf|tel|celular|cel)\b\.?\s*(?:[:=]\s*|(?=[+(\d][\d\s().-]*$))/i
+/** Teléfono con etiqueta al final de otra línea: "Quito, Av. Amazonas Telf: 0991234567". */
+const TELEFONO_AL_FINAL = /^(.*\S)[\s,;]+((?:tel[eé]fono|telf|tel|celular|cel)\b\.?\s*[:=]?\s*[+(\d][\d\s().-]*)$/i
+const SIN_TELEFONO = ['sin telefono', 'no tiene telefono', 'telefono no tiene', 'telefono no', 'sin celular', 'no tiene celular']
+
+/**
+ * Un número que solo puede ser teléfono: empieza con "+", lleva paréntesis, es corto (7 a 9 dígitos) o trae el 593.
+ * Uno de 10 dígitos puede ser celular o cédula: eso se decide viendo todo el mensaje.
+ */
+function soloTelefono(texto: string): boolean {
+  if (!/^\+?[\d\s().-]+$/.test(texto)) return false
+  const digitos = texto.replace(/\D/g, '')
+  return digitos.length >= 7 && (/[+()]/.test(texto) || digitos.length <= 9 || /^593\d{8,9}$/.test(digitos))
+}
+
 export interface DatosClienteBot {
   nombre?: string
   identificacion?: string
   direccion?: string
+  /** Lo que se escribió como teléfono (sin validar). Vacío o ausente = sin teléfono. */
+  telefono?: string
   /** Lo que se escribió como correo (sin validar). Vacío o ausente = sin correo. */
   correo?: string
 }
 
 /**
- * Datos del cliente escritos en un solo mensaje: nombre, RUC/cédula, dirección y correo (opcional),
+ * Datos del cliente escritos en un solo mensaje: nombre, RUC/cédula, dirección, teléfono y correo (opcionales),
  * uno por línea (o separados por comas). Acepta etiquetas ("RUC: …", "Dirección: …", "Correo: …") y
  * cualquier orden si las lleva. El correo se reconoce por la "@" en cualquier línea.
  * Sin etiquetas: lo que va antes de la identificación es el nombre y lo que va después, la dirección.
+ * Una cédula y un celular tienen 10 dígitos: con etiqueta manda la etiqueta; si no, de dos números la
+ * identificación es el que pasa la validación (si pasan los dos, el primero) y el otro es el teléfono.
  */
 export function interpretarCliente(mensaje: string): DatosClienteBot {
   const lineas = mensaje.split(/\r?\n/).map((l) => l.trim()).filter(Boolean)
   const todos = (lineas.length > 1 ? lineas : mensaje.split(/[,;]/)).map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean)
+    .flatMap((s) => TELEFONO_AL_FINAL.exec(s)?.slice(1) ?? [s])
 
   const datos: DatosClienteBot = {}
   // Primero se aparta el correo: con etiqueta, una palabra con "@", o "sin correo".
@@ -330,37 +373,63 @@ export function interpretarCliente(mensaje: string): DatosClienteBot {
       datos.correo = valor
       return false
     }
+    if (ETIQUETA_TELEFONO.test(segmento) || SIN_TELEFONO.includes(limpio(segmento))) {
+      const telefono = SIN_TELEFONO.includes(limpio(segmento)) ? '' : segmento.replace(ETIQUETA_TELEFONO, '').trim()
+      datos.telefono = SIN_CORREO.includes(limpio(telefono)) ? '' : telefono
+      return false
+    }
     return true
   })
 
-  const sueltos: (string | { id: string })[] = []
-  for (const segmento of segmentos) {
+  // `manda`: lleva etiqueta o es consumidor final, así que es la identificación aunque haya otros números.
+  type Numero = { id: string; escrito: string; manda: boolean }
+  const sueltos: (string | Numero)[] = []
+  const porRevisar = [...segmentos]
+  while (porRevisar.length > 0) {
+    const segmento = porRevisar.shift()!
     const etiquetado = ETIQUETAS.find(([regla]) => regla.test(segmento))
     if (etiquetado) {
       const [regla, campo] = etiquetado
       datos[campo] = segmento.replace(regla, '').trim()
       continue
     }
-    const sinEtiqueta = segmento.replace(ETIQUETA_IDENTIFICACION, '')
-    const id = comoIdentificacion(sinEtiqueta) ?? (sinEtiqueta !== segmento ? sinEtiqueta : undefined)
-    if (id !== undefined && !datos.identificacion) {
-      sueltos.push({ id: comoIdentificacion(id) ?? id.replace(/[\s.-]/g, '') })
+    if (!datos.telefono && soloTelefono(segmento)) {
+      datos.telefono = segmento
       continue
     }
-    // Identificación dentro de una frase: "Juan Pérez 1710034065".
+    const sinEtiqueta = segmento.replace(ETIQUETA_IDENTIFICACION, '')
+    const conEtiqueta = sinEtiqueta !== segmento
+    const id = comoIdentificacion(sinEtiqueta) ?? (conEtiqueta ? sinEtiqueta.replace(/[\s.-]/g, '') : undefined)
+    if (id !== undefined) {
+      sueltos.push({ id, escrito: segmento, manda: conEtiqueta || id === CONSUMIDOR_FINAL })
+      continue
+    }
+    // Número dentro de una frase: "Juan Pérez 1710034065".
     const dentro = /(?:^|\s)(\d{13}|\d{10})(?=\s|$)/.exec(segmento)
-    if (dentro && !datos.identificacion && !sueltos.some((s) => typeof s !== 'string')) {
-      const antes = segmento
-        .slice(0, dentro.index)
-        .replace(/[\s,]*(?:ruc|c[eé]dula|c\.?i\.?)\s*[:.]?\s*$/i, '')
-        .trim()
+    if (dentro) {
+      const inicio = segmento.slice(0, dentro.index)
+      const antes = inicio.replace(/[\s,]*\b(?:ruc|c[eé]dula|c\.?i\.?)\s*[:.]?\s*$/i, '').trim()
       const despues = segmento.slice(dentro.index + dentro[0].length).trim()
       if (antes) sueltos.push(antes)
-      sueltos.push({ id: dentro[1] })
-      if (despues) sueltos.push(despues)
+      sueltos.push({ id: dentro[1], escrito: dentro[1], manda: antes !== inicio.trim() || dentro[1] === CONSUMIDOR_FINAL })
+      if (despues) porRevisar.unshift(despues)
       continue
     }
     sueltos.push(segmento)
+  }
+
+  // De los números que pueden ser la identificación se escoge uno; otro de 10 dígitos es el teléfono.
+  const numeros = sueltos.filter((s): s is Numero => typeof s !== 'string')
+  const identificacion = numeros.find((n) => n.manda) ?? numeros.find((n) => validarIdentificacion(n.id) === null) ?? numeros[0]
+  for (const numero of numeros) {
+    if (numero === identificacion) continue
+    const posicion = sueltos.indexOf(numero)
+    if (!datos.telefono && !numero.manda && numero.id.length === 10) {
+      datos.telefono = numero.escrito
+      sueltos.splice(posicion, 1)
+    } else {
+      sueltos[posicion] = numero.escrito
+    }
   }
 
   const posicionId = sueltos.findIndex((s) => typeof s !== 'string')
@@ -368,7 +437,7 @@ export function interpretarCliente(mensaje: string): DatosClienteBot {
     sueltos.slice(desde, hasta).filter((s): s is string => typeof s === 'string')
   let antes = posicionId >= 0 ? textos(0, posicionId) : textos(0, 1)
   let despues = posicionId >= 0 ? textos(posicionId + 1) : textos(1)
-  if (posicionId >= 0) datos.identificacion ??= (sueltos[posicionId] as { id: string }).id
+  if (identificacion) datos.identificacion = identificacion.id
   // Identificación primero: "1710034065, Juan Pérez, Quito" → el primero que sigue es el nombre.
   if (antes.length === 0 && !datos.nombre) [antes, despues] = [despues.slice(0, 1), despues.slice(1)]
   if (datos.nombre) despues = [...antes, ...despues]
@@ -377,9 +446,37 @@ export function interpretarCliente(mensaje: string): DatosClienteBot {
   return datos
 }
 
-function resumen(borrador: Borrador): string {
+/** Fecha de emisión y validez: las que cambió el vendedor, o las de por defecto a partir de `ahora`. */
+export function fechasDelBorrador(borrador: Borrador, ahora: Date): FechasResueltas {
+  return resolverFechas(borrador.fechas ?? {}, ahora, buscarEmpresa(borrador.empresaId)?.diasValidez ?? 0)
+}
+
+/**
+ * Fechas escritas como dd/mm/aaaa: "Emisión: 14/12/2026\nVálida hasta: 20/01/2027". Sin etiquetas, dos fechas son
+ * la emisión y la validez; una sola, la validez. `undefined` si no se entiende.
+ */
+function interpretarFechas(mensaje: string): FechasEscritas | undefined {
+  const fechas: FechasEscritas = {}
+  const sueltas: string[] = []
+  let desde = 0
+  for (const f of mensaje.matchAll(/(?<!\d)(\d{1,2})\s*[/.-]\s*(\d{1,2})\s*[/.-]\s*(\d{4}|\d{2})(?!\d)/g)) {
+    const etiqueta = limpio(mensaje.slice(desde, f.index))
+    desde = f.index + f[0].length
+    const fecha = `${f[3].padStart(4, '20')}-${f[2].padStart(2, '0')}-${f[1].padStart(2, '0')}`
+    const campo = /emi/.test(etiqueta) ? 'emision' : /vali|hasta|venc/.test(etiqueta) ? 'validaHasta' : undefined
+    if (!campo) sueltas.push(fecha)
+    else if (fechas[campo]) return undefined
+    else fechas[campo] = fecha
+  }
+  // Las fechas sin etiqueta ocupan lo que falta, de atrás para adelante: primero la validez y luego la emisión.
+  for (const campo of ['validaHasta', 'emision'] as const) if (!fechas[campo] && sueltas.length > 0) fechas[campo] = sueltas.pop()
+  return sueltas.length > 0 || (!fechas.emision && !fechas.validaHasta) ? undefined : fechas
+}
+
+function resumen(borrador: Borrador, ahora: Date): string {
   const { totales } = calcularCotizacion(itemsDelBorrador(borrador), IVA_PORCENTAJE)
-  const { nombre, identificacion, direccion, correo } = borrador.cliente
+  const { nombre, identificacion, direccion, telefono, correo } = borrador.cliente
+  const { emision, validaHasta } = fechasDelBorrador(borrador, ahora)
   return [
     `**Resumen de la cotización — ${nombreEmpresa(borrador.empresaId!)}**`,
     ...lineasItems(borrador),
@@ -391,17 +488,21 @@ function resumen(borrador: Borrador): string {
     `**${nombre}**`,
     `${identificacion === CONSUMIDOR_FINAL ? 'Consumidor final' : identificacion}`,
     `${direccion}`,
+    ...(telefono ? [`Tel: ${telefono}`] : []),
     `${correo ?? 'sin correo'}`,
     ...(borrador.observacion ? ['', `Observación: ${borrador.observacion}`] : []),
+    ...(borrador.terminos ? ['', `Términos y condiciones: ${borrador.terminos}`] : []),
     '',
+    `Fecha de emisión: ${formatearFecha(emision)}`,
+    `Válida hasta: ${formatearFecha(validaHasta)}`,
     `Forma de pago: ${borrador.formaPago ?? FORMA_PAGO_POR_DEFECTO}`,
     `Asesor: ${borrador.asesor ? `${borrador.asesor.nombre} (${borrador.asesor.correo})` : 'sin datos'}`,
     '',
-    'Responde **SÍ** para generar el PDF, o **CANCELAR**. Escribe **MIS DATOS** para cambiar los datos del asesor.',
+    'Responde **SÍ** para generar el PDF, o **CANCELAR**. Escribe **MIS DATOS** para cambiar los datos del asesor, o **FECHAS** para cambiar la emisión o la validez.',
   ].join('\n')
 }
 
-function preguntaSiguiente(borrador: Borrador): string {
+function preguntaSiguiente(borrador: Borrador, ahora = new Date()): string {
   switch (borrador.paso) {
     case 'descripciones': {
       const items = itemsDelBorrador(borrador)
@@ -425,20 +526,27 @@ function preguntaSiguiente(borrador: Borrador): string {
         'Nombre o razón social',
         'RUC o cédula (si no tiene: **CONSUMIDOR FINAL**)',
         'Dirección',
+        'Teléfono (si no tiene, no lo escribas)',
         'Correo (si no tiene, no lo escribas)',
         '',
         'Por ejemplo:',
         'Ferretería El Sol',
         'CONSUMIDOR FINAL',
         'Quito, Av. Amazonas y Colón',
+        '0991234567',
         'compras@ferreteriaelsol.ec',
       ].join('\n')
     case 'correo':
       return '¿Cuál es el correo del cliente? Si no tiene, responde **NO**.'
     case 'observacion':
       return [
-        '¿Quieres agregar una **observación** a la cotización? Por ejemplo: tiempo de entrega o condiciones del trabajo.',
+        '¿Quieres agregar una **observación** a la cotización? Por ejemplo: tiempo de entrega o detalles de la instalación.',
         'Escríbela en un solo mensaje, o responde **NO** para seguir sin observación.',
+      ].join('\n')
+    case 'terminos':
+      return [
+        '¿Quieres agregar **términos y condiciones**? Por ejemplo: garantía, o qué no incluye el precio.',
+        'Escríbelos en un solo mensaje, o responde **NO** para seguir sin términos.',
       ].join('\n')
     case 'formaPago':
       return [
@@ -459,7 +567,15 @@ function preguntaSiguiente(borrador: Borrador): string {
         ? pedirProductos(borrador.empresaId)
         : PREGUNTA_MAS_PRODUCTOS
     case 'confirmar':
-      return resumen(borrador)
+      return resumen(borrador, ahora)
+    case 'fechas':
+      return [
+        'Escribe la fecha que quieres cambiar, o las dos (día/mes/año):',
+        `Emisión: ${formatearFecha(fechasDelBorrador(borrador, ahora).emision)}`,
+        `Válida hasta: ${formatearFecha(fechasDelBorrador(borrador, ahora).validaHasta)}`,
+        '',
+        'Si escribes una fecha sola, cambia **Válida hasta**. Para dejarlas así, responde **NO**.',
+      ].join('\n')
     default:
       return PREGUNTA_MAS_PRODUCTOS
   }
@@ -538,8 +654,14 @@ function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaj
 /**
  * Avanza la conversación con un mensaje de texto del cliente.
  * `asesorGuardado`: datos del asesor que ya se guardaron para este contacto (si hay, no se vuelven a pedir).
+ * `ahora`: para la fecha de emisión y la validez.
  */
-export function responder(anterior: Borrador | null, mensaje: string, asesorGuardado?: AsesorBot | null): Resultado {
+export function responder(
+  anterior: Borrador | null,
+  mensaje: string,
+  asesorGuardado?: AsesorBot | null,
+  ahora = new Date(),
+): Resultado {
   const m = limpio(mensaje)
   const borrador: Borrador = anterior ? structuredClone(anterior) : nuevoBorrador()
   // Borradores guardados con pasos o campos de una versión anterior del bot.
@@ -552,6 +674,8 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
     Object.assign(borrador, nuevoBorrador())
   }
   if (asesorGuardado) borrador.asesor = asesorGuardado
+  /** La pregunta del paso actual, en varios mensajes si no cabe en uno (el resumen puede ser largo). */
+  const preguntar = (aviso = ''): Accion[] => partirMensaje((aviso + preguntaSiguiente(borrador, ahora)).split('\n')).map(texto)
 
   // Comandos que funcionan en cualquier paso.
   if (PALABRAS_MIS_DATOS.includes(m) && borrador.paso !== 'asesorNombre' && borrador.paso !== 'asesorCorreo') {
@@ -706,6 +830,7 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
         return { borrador, acciones: [texto(`Me falta ${lista}. Escribe todos los datos juntos, en un solo mensaje.\n\n${preguntaSiguiente(borrador)}`)] }
       }
       const { nombre, identificacion, direccion } = datos as Required<typeof datos>
+      const telefono = datos.telefono?.trim() || undefined
       const correo = datos.correo?.trim() || undefined
       const error = validarIdentificacion(identificacion)
       const problema = error
@@ -716,13 +841,15 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
             ? 'Revisa la dirección del cliente (ciudad y calle).'
             : correo && !esCorreoValido(correo)
               ? 'Ese correo no parece válido.'
-              : undefined
+              : telefono && !esTelefonoValido(telefono)
+                ? 'Ese teléfono no parece válido (de 7 a 15 números).'
+                : undefined
       if (problema) {
         return { borrador, acciones: [texto(`${problema} Escribe otra vez todos los datos en un solo mensaje.\n\n${preguntaSiguiente(borrador)}`)] }
       }
-      borrador.cliente = { ...borrador.cliente, nombre, identificacion, direccion, correo }
+      borrador.cliente = { ...borrador.cliente, nombre, identificacion, direccion, telefono, correo }
       borrador.paso = borrador.asesor ? 'confirmar' : 'asesorNombre'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      return { borrador, acciones: preguntar() }
     }
 
     case 'correo': {
@@ -736,7 +863,7 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
       }
       // Solo borradores del flujo viejo: los datos del cliente ya están, así que va directo al resumen.
       borrador.paso = borrador.asesor ? 'confirmar' : 'asesorNombre'
-      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+      return { borrador, acciones: preguntar() }
     }
 
     case 'observacion': {
@@ -752,6 +879,24 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
         }
         if (observacion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
         borrador.observacion = observacion
+      }
+      borrador.paso = 'terminos'
+      return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+    }
+
+    case 'terminos': {
+      if (PALABRAS_SIN_TERMINOS.includes(m)) {
+        borrador.terminos = undefined
+      } else {
+        if (mensaje.trim().length > LARGO_MAXIMO_TERMINOS) {
+          return {
+            borrador,
+            acciones: [texto(`Los términos y condiciones son muy largos (máximo ${LARGO_MAXIMO_TERMINOS} caracteres). Escríbelos más cortos, o responde **NO**.`)],
+          }
+        }
+        const terminos = limpiarTexto(mensaje, LARGO_MAXIMO_TERMINOS)
+        if (terminos.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
+        borrador.terminos = terminos
       }
       borrador.paso = 'formaPago'
       return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
@@ -806,15 +951,40 @@ export function responder(anterior: Borrador | null, mensaje: string, asesorGuar
       borrador.paso = borrador.pasoTrasAsesor ?? 'confirmar'
       borrador.pasoTrasAsesor = undefined
       const aviso = `Guardé tus datos: ${asesorNuevo.nombre} (${asesorNuevo.correo}). Para cambiarlos escribe **MIS DATOS**.`
-      return { borrador, acciones: [texto(`${aviso}\n\n${preguntaSiguiente(borrador)}`)], asesorNuevo }
+      return { borrador, acciones: preguntar(`${aviso}\n\n`), asesorNuevo }
     }
 
     case 'confirmar': {
-      if (PALABRAS_SI.includes(m)) return { borrador, acciones: [{ tipo: 'generar' }] }
+      if (PALABRAS_FECHAS.includes(m)) {
+        borrador.paso = 'fechas'
+        return { borrador, acciones: preguntar() }
+      }
+      if (PALABRAS_SI.includes(m)) {
+        // Si el resumen quedó de ayer, la validez escrita puede haber quedado antes de la emisión (hoy).
+        if (fechasDelBorrador(borrador, ahora).errores.validaHasta) {
+          borrador.paso = 'fechas'
+          return { borrador, acciones: preguntar('La fecha **Válida hasta** ya pasó.\n\n') }
+        }
+        return { borrador, acciones: [{ tipo: 'generar' }] }
+      }
       return {
         borrador,
-        acciones: [texto('Responde **SÍ** para generar el PDF. Escribe **NUEVA** para empezar de nuevo o **ASESOR** para hablar con una persona.')],
+        acciones: [texto('Responde **SÍ** para generar el PDF. Escribe **FECHAS** para cambiar la emisión o la validez, **NUEVA** para empezar de nuevo o **ASESOR** para hablar con una persona.')],
       }
+    }
+
+    case 'fechas': {
+      if (!PALABRAS_LISTO.includes(m)) {
+        const escritas = interpretarFechas(mensaje)
+        if (!escritas) return { borrador, acciones: preguntar('No entendí las fechas.\n\n') }
+        const fechas = { ...borrador.fechas, ...escritas }
+        const { errores } = fechasDelBorrador({ ...borrador, fechas }, ahora)
+        if (errores.emision) return { borrador, acciones: preguntar('La fecha de emisión no es válida.\n\n') }
+        if (errores.validaHasta) return { borrador, acciones: preguntar(`Válida hasta: ${errores.validaHasta.toLowerCase()}.\n\n`) }
+        borrador.fechas = fechas
+      }
+      borrador.paso = 'confirmar'
+      return { borrador, acciones: preguntar() }
     }
   }
 }

@@ -19,6 +19,7 @@ const { lineas, totales } = calcularCotizacion(
 const cotizacion: CotizacionLista = {
   numero: 'DP-000007',
   fecha: new Date(2026, 11, 7),
+  fechaEmision: new Date('2026-12-05T12:00:00-05:00'),
   empresa,
   cliente: { nombre: 'Comercial Ándina S.A.', identificacion: '1710034065001', direccion: 'Av. Amazonas N24-55, Quito' },
   lineas,
@@ -27,6 +28,7 @@ const cotizacion: CotizacionLista = {
   ejecutivo: { nombre: 'Asesor Prueba', correo: 'asesor@prueba.ec', telefono: '' },
   formaPago: 'Contado',
   observacion: 'Entrega en 5 días hábiles.\nIncluye instalación en Quito.',
+  terminos: 'Precios sujetos a cambio.',
   validaHasta: new Date(2027, 0, 6),
 }
 
@@ -54,6 +56,22 @@ describe('generarPdfCotizacion', () => {
     expect(await textoPdf({ ...cotizacion, observacion: '' })).not.toContain('Entrega en 5 d')
   })
 
+  it('incluye los términos y el teléfono del cliente solo si hay', async () => {
+    const texto = await textoPdf({ ...cotizacion, cliente: { ...cotizacion.cliente, telefono: '099 123 4567' } })
+    expect(texto).toContain('Precios sujetos a cambio.')
+    expect(texto).toContain('Tel: 099 123 4567')
+    const sin = await textoPdf({ ...cotizacion, terminos: '' })
+    expect(sin).not.toContain('RMINOS Y CONDICIONES')
+    expect(sin).not.toContain('Tel: 099 123 4567')
+  })
+
+  it('reparte en varias páginas unos términos con muchas líneas', async () => {
+    const terminos = Array.from({ length: 150 }, (_, i) => `Linea ${i + 1}`).join('\n')
+    const texto = await textoPdf({ ...cotizacion, terminos })
+    expect(texto).toContain('(Linea 150) Tj')
+    expect(texto.match(/\/Type \/Page\b/g)!.length).toBeGreaterThan(3)
+  })
+
   it('muestra completa una forma de pago larga, en varias líneas', async () => {
     const texto = await textoPdf({ ...cotizacion, formaPago: '30% anticipo, 70% contra entrega' })
     expect(texto).toContain('30% anticipo')
@@ -79,6 +97,7 @@ describe('textos de la hoja (previsualización y PDF)', () => {
     expect(textoGenerada({ numero: 'DP-000007', fecha: new Date('2026-12-10T16:45:00Z') })).toBe(
       'Cotización N° DP-000007 - Generada el 10/12/2026 a las 11:45',
     )
+    expect(datosCotizacion(cotizacion)).toContainEqual(['Fecha de emisión', '05/12/2026'])
     expect(datosCotizacion(cotizacion)).toContainEqual(['Ejecutivo', 'Asesor Prueba'])
   })
 })

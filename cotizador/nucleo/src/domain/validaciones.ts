@@ -62,7 +62,13 @@ export function esCorreoValido(correo: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(correo.trim())
 }
 
-export type ErroresCliente = Partial<Record<'nombre' | 'direccion' | 'identificacion' | 'correo', string>>
+/** Teléfono: de 7 a 15 dígitos, con espacios, guiones, paréntesis o "+" al inicio ("04 601-8410", "+593 99 123 4567"). */
+export function esTelefonoValido(telefono: string): boolean {
+  const valor = telefono.trim()
+  return /^\+?[\d\s().-]+$/.test(valor) && /^\d{7,15}$/.test(valor.replace(/\D/g, ''))
+}
+
+export type ErroresCliente = Partial<Record<'nombre' | 'direccion' | 'identificacion' | 'telefono' | 'correo', string>>
 
 export function validarCliente(cliente: Cliente): ErroresCliente {
   const errores: ErroresCliente = {}
@@ -70,7 +76,8 @@ export function validarCliente(cliente: Cliente): ErroresCliente {
   if (!cliente.direccion.trim()) errores.direccion = 'Ingresa la dirección'
   const errorId = validarIdentificacion(cliente.identificacion)
   if (errorId) errores.identificacion = errorId
-  // El correo del cliente es opcional, pero si se escribe debe ser válido.
+  // El teléfono y el correo del cliente son opcionales, pero si se escriben deben ser válidos.
+  if (cliente.telefono?.trim() && !esTelefonoValido(cliente.telefono)) errores.telefono = 'Teléfono no válido'
   if (cliente.correo?.trim() && !esCorreoValido(cliente.correo)) errores.correo = 'Correo no válido'
   return errores
 }

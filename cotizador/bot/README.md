@@ -7,9 +7,9 @@ Recibe los mensajes de WhatsApp a través del **Agent Bot** de Chatwoot, convers
 1. El bot pregunta para qué empresa es la cotización: 1) Duocell, 2) DuoPrint, 3) Positronics, 4) TechLed (número o nombre).
 2. Se escriben productos y cantidades: `2 servicio de instalación, 3 visitas técnicas` (también sirve el código, `GD-005 x 2`). Si un producto es ambiguo, el bot ofrece opciones numeradas. Si se escriben productos antes de elegir la empresa, se agregan apenas se elige.
 3. `DESCRIBIR` (o `LISTO`) → ofrece una **descripción opcional por producto**: número + texto, una por línea para varios (`1 de 2 x 1 metros`⏎`2 con luces neón`); `LISTO` la salta.
-4. Pide una **observación** opcional (`NO` la salta), la **forma de pago** (lista numerada; `8` = otra, se escribe) y después nombre, cédula/RUC (o `CONSUMIDOR FINAL`), dirección y correo opcional del cliente **en un solo mensaje**, uno por línea.
+4. Pide una **observación** y los **términos y condiciones** (opcionales, `NO` los salta), la **forma de pago** (lista numerada; `8` = otra, se escribe) y después nombre, cédula/RUC (o `CONSUMIDOR FINAL`), dirección, teléfono y correo del cliente (estos dos opcionales) **en un solo mensaje**, uno por línea. Si llegan dos números de 10 dígitos sin etiqueta, la identificación es el que pasa la validación y el otro es el teléfono.
 5. Solo la primera vez de cada contacto: pide **nombre y correo del asesor** (salen en el PDF) y los guarda. `MIS DATOS` los cambia en cualquier momento.
-6. Muestra el resumen con totales y espera `SÍ` → envía el PDF con el texto como pie, en un solo mensaje.
+6. Muestra el resumen con totales, fecha de emisión y validez (hoy y los días de la empresa; `FECHAS` las cambia, `dd/mm/aaaa`) y espera `SÍ` → envía el PDF con el texto como pie, en un solo mensaje.
 
 Palabras clave en cualquier momento: `MIS DATOS` (cambiar los datos del asesor), `PRODUCTOS` (lista de precios de la empresa, en varios mensajes si es larga), `ASESOR` (pasa a una persona), `CANCELAR`, `NUEVA` (empieza otra y vuelve a preguntar la empresa).
 

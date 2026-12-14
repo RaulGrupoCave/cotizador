@@ -24,13 +24,17 @@ export interface CotizacionGuardada {
   origen: OrigenCotizacion
   numero: string
   fecha: string
+  /** Falta en las guardadas antes de que se pudiera cambiar y en las del bot: es la misma `fecha`. */
+  fechaEmision?: string | null
   validaHasta: string | null
   empresaId: IdEmpresa
   vendedor: { nombre: string; correo: string; telefono: string } | null
-  cliente: { nombre: string; identificacion: string; direccion: string; correo: string | null } | null
+  cliente: { nombre: string; identificacion: string; direccion: string; telefono?: string | null; correo: string | null } | null
   formaPago: string | null
   ivaPorcentaje: number | null
   observacion: string | null
+  /** Falta en las guardadas antes de tener este campo. */
+  terminos?: string | null
   productos: ProductoGuardado[]
   subtotalCentavos: number
   descuentoCentavos: number
@@ -77,6 +81,7 @@ export function guardarComo(origen: OrigenCotizacion, id: string, c: CotizacionL
     origen,
     numero: c.numero,
     fecha: c.fecha.toISOString(),
+    fechaEmision: c.fechaEmision.toISOString(),
     validaHasta: c.validaHasta.toISOString(),
     empresaId: c.empresa.id,
     vendedor: { nombre: c.ejecutivo.nombre, correo: c.ejecutivo.correo, telefono: c.ejecutivo.telefono },
@@ -84,11 +89,13 @@ export function guardarComo(origen: OrigenCotizacion, id: string, c: CotizacionL
       nombre: c.cliente.nombre,
       identificacion: c.cliente.identificacion,
       direccion: c.cliente.direccion,
+      telefono: c.cliente.telefono ?? null,
       correo: c.cliente.correo ?? null,
     },
     formaPago: c.formaPago,
     ivaPorcentaje: c.ivaPorcentaje,
     observacion: c.observacion || null,
+    terminos: c.terminos || null,
     productos: c.lineas.map(({ item, precioUnitarioCentavos, subtotalCentavos }) => ({
       codigo: item.producto.codigo,
       nombre: item.producto.nombre,
@@ -113,13 +120,15 @@ export function abrirGuardada(c: CotizacionGuardada): CotizacionLista | null {
   return {
     numero: c.numero,
     fecha: new Date(c.fecha),
+    fechaEmision: new Date(c.fechaEmision ?? c.fecha),
     validaHasta: new Date(c.validaHasta),
     empresa,
-    cliente: { ...c.cliente, correo: c.cliente.correo ?? undefined },
+    cliente: { ...c.cliente, telefono: c.cliente.telefono ?? undefined, correo: c.cliente.correo ?? undefined },
     ejecutivo: c.vendedor,
     formaPago: c.formaPago ?? '',
     ivaPorcentaje: c.ivaPorcentaje,
     observacion: c.observacion ?? '',
+    terminos: c.terminos ?? '',
     lineas: c.productos.map((p) => ({
       item: {
         producto: {
@@ -173,6 +182,11 @@ function textoONull(v: unknown): string | null {
   return v === null ? null : texto(v)
 }
 
+/** Campos agregados después: una cotización que quedó pendiente en un dispositivo puede no traerlos. */
+function textoSiHay(v: unknown): string | null {
+  return v === undefined ? null : textoONull(v)
+}
+
 function centavos(v: unknown): number {
   exigir(Number.isSafeInteger(v) && (v as number) >= 0)
   return v as number
@@ -210,6 +224,7 @@ export function leerCotizacionWeb(dato: unknown): CotizacionGuardada | null {
       origen: 'web',
       numero,
       fecha: fechaIso(c.fecha),
+      fechaEmision: fechaIso(c.fechaEmision ?? c.fecha),
       validaHasta: fechaIso(c.validaHasta),
       empresaId,
       vendedor: { nombre: textoObligatorio(vendedor.nombre), correo: texto(vendedor.correo), telefono: texto(vendedor.telefono) },
@@ -217,11 +232,13 @@ export function leerCotizacionWeb(dato: unknown): CotizacionGuardada | null {
         nombre: textoObligatorio(cliente.nombre),
         identificacion: textoObligatorio(cliente.identificacion),
         direccion: texto(cliente.direccion),
+        telefono: textoSiHay(cliente.telefono),
         correo: textoONull(cliente.correo),
       },
       formaPago: texto(c.formaPago),
       ivaPorcentaje: c.ivaPorcentaje,
       observacion: textoONull(c.observacion),
+      terminos: textoSiHay(c.terminos),
       productos: c.productos.map((dato: unknown) => {
         const p = objeto(dato)
         exigir(typeof p.gravaIva === 'boolean')

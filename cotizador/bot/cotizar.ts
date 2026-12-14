@@ -9,7 +9,7 @@ import { formatearFecha } from '@cotizador/nucleo/domain/formato'
 import type { CotizacionLista, Ejecutivo, Empresa } from '@cotizador/nucleo/domain/tipos'
 import { generarPdfBytes, nombreArchivoPdf, type CargadorLogo } from '@cotizador/nucleo/pdf/generarPdf'
 import type { Almacen } from './almacen'
-import { itemsDelBorrador, type Borrador } from './conversacion'
+import { fechasDelBorrador, itemsDelBorrador, type Borrador } from './conversacion'
 
 /**
  * Marca de las cotizaciones hechas por WhatsApp: "DP-B-000001" (B de bot). Así no chocan con la numeración
@@ -56,22 +56,26 @@ export async function generarCotizacion(
 ): Promise<CotizacionGenerada> {
   const empresa = buscarEmpresa(borrador.empresaId)
   const items = itemsDelBorrador(borrador)
-  const { nombre, identificacion, direccion, correo } = borrador.cliente
+  const { nombre, identificacion, direccion, telefono, correo } = borrador.cliente
   if (!empresa || items.length === 0 || !nombre || !identificacion || !direccion) {
     throw new Error('Borrador incompleto')
   }
+  const { emision, validaHasta } = fechasDelBorrador(borrador, fecha)
   const numero = numeroWhatsapp(empresa, almacen.siguienteConsecutivo(empresa.id))
   const cotizacion = armarCotizacion({
     numero,
     fecha,
+    fechaEmision: emision,
+    validaHasta,
     empresa,
-    cliente: { nombre, identificacion, direccion, correo },
+    cliente: { nombre, identificacion, direccion, telefono, correo },
     items,
     ivaPorcentaje: IVA_PORCENTAJE,
     ejecutivo,
     // Los borradores de antes de preguntar la forma de pago no la tienen.
     formaPago: borrador.formaPago ?? FORMA_PAGO_POR_DEFECTO,
     observacion: borrador.observacion,
+    terminos: borrador.terminos,
     // Decisión Fase 0: el bot nunca aplica precio especial; eso lo hace un vendedor.
   })
   const pdf = await generarPdfBytes(cotizacion, { cargarLogo: cargadorLogoDesdeCarpeta(carpetaPublica) })

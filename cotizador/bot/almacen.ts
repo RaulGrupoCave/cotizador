@@ -72,6 +72,9 @@ interface FilaCotizacion {
   forma_pago: string | null
   iva_porcentaje: number | null
   valida_hasta: string | null
+  cliente_telefono: string | null
+  terminos: string | null
+  fecha_emision: string | null
 }
 
 /** Columnas agregadas a `cotizaciones` el 2026-12-14. Quedan en NULL en las cotizaciones anteriores. */
@@ -88,6 +91,9 @@ const COLUMNAS_NUEVAS = [
   'forma_pago TEXT',
   'iva_porcentaje REAL',
   'valida_hasta TEXT',
+  'cliente_telefono TEXT',
+  'terminos TEXT',
+  'fecha_emision TEXT',
 ]
 
 /** Agrega a una base ya existente las columnas que le falten, sin tocar sus filas. */
@@ -146,8 +152,8 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
   const insertarCotizacion = db.prepare(
     'INSERT INTO cotizaciones (numero, fecha, empresa, subtotal, descuento, iva, total, conversacion, contacto, ' +
       'vendedor_nombre, vendedor_correo, cliente_nombre, cliente_identificacion, cliente_direccion, cliente_correo, observacion, ' +
-      'vendedor_telefono, forma_pago, iva_porcentaje, valida_hasta) ' +
-      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'vendedor_telefono, forma_pago, iva_porcentaje, valida_hasta, cliente_telefono, terminos, fecha_emision) ' +
+      'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   )
   const insertarProducto = db.prepare(
     'INSERT INTO cotizacion_productos (numero, linea, codigo, nombre, unidad, cantidad, precio_unitario, subtotal, descripcion, grava_iva) ' +
@@ -229,6 +235,9 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
           c.formaPago,
           c.ivaPorcentaje,
           c.validaHasta,
+          c.cliente?.telefono ?? null,
+          c.terminos ?? null,
+          c.fechaEmision ?? null,
         )
         for (const [i, p] of c.productos.entries()) {
           insertarProducto.run(
@@ -289,6 +298,7 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
         origen: 'bot',
         numero: f.numero,
         fecha: f.fecha,
+        fechaEmision: f.fecha_emision,
         validaHasta: f.valida_hasta,
         empresaId: f.empresa as IdEmpresa,
         conversacionId: f.conversacion,
@@ -304,11 +314,13 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
                 nombre: f.cliente_nombre,
                 identificacion: f.cliente_identificacion ?? '',
                 direccion: f.cliente_direccion ?? '',
+                telefono: f.cliente_telefono,
                 correo: f.cliente_correo,
               },
         formaPago: f.forma_pago,
         ivaPorcentaje: f.iva_porcentaje,
         observacion: f.observacion,
+        terminos: f.terminos,
         productos: selectProductos.all(id).map((p) => ({ ...p, gravaIva: p.gravaIva !== 0 })) as unknown as ProductoGuardado[],
         subtotalCentavos: f.subtotal,
         descuentoCentavos: f.descuento,

@@ -6,12 +6,12 @@ interface Props extends ComponentProps<typeof HojaCotizacion> {
   onGenerar: () => void
 }
 
-/** Card 3 mientras se edita: vista previa + botón "Generar cotización". */
+/** Card 6, mientras se edita: vista previa + botón "Generar cotización". */
 export function CardPrevisualizacion({ mensajeError, onGenerar, ...hoja }: Props) {
   return (
     <section className="card" aria-labelledby="titulo-previsualizacion">
       <h2 id="titulo-previsualizacion" className="card__titulo">
-        <span className="card__numero">4</span> Previsualización
+        <span className="card__numero">6</span> Previsualización
       </h2>
 
       <HojaCotizacion {...hoja} />

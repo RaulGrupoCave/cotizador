@@ -19,9 +19,13 @@ export function lineasEmpresa(empresa: Empresa, ejecutivo: Ejecutivo): string[] 
 /** Líneas del bloque "Cliente" debajo del nombre. */
 export function lineasCliente(cliente: Cliente): string[] {
   const identificacion = cliente.identificacion === CONSUMIDOR_FINAL ? 'Consumidor final' : cliente.identificacion
-  return [identificacion && `RUC / Cédula: ${identificacion}`, cliente.direccion.trim(), cliente.correo?.trim()].filter(
-    (d): d is string => Boolean(d),
-  )
+  const telefono = cliente.telefono?.trim()
+  return [
+    identificacion && `RUC / Cédula: ${identificacion}`,
+    cliente.direccion.trim(),
+    telefono && `Tel: ${telefono}`,
+    cliente.correo?.trim(),
+  ].filter((d): d is string => Boolean(d))
 }
 
 /** Datos del asesor al pie: correo, teléfono (el suyo o el de la empresa) y dirección de la empresa. La web va aparte, en negrita. */
@@ -32,9 +36,9 @@ export function lineasAsesor(empresa: Empresa, ejecutivo: Ejecutivo): string[] {
 }
 
 /** Fecha de emisión, validez, forma de pago y ejecutivo. */
-export function datosCotizacion(c: Pick<CotizacionLista, 'fecha' | 'validaHasta' | 'formaPago' | 'ejecutivo'>): [string, string][] {
+export function datosCotizacion(c: Pick<CotizacionLista, 'fechaEmision' | 'validaHasta' | 'formaPago' | 'ejecutivo'>): [string, string][] {
   return [
-    ['Fecha de emisión', formatearFecha(c.fecha)],
+    ['Fecha de emisión', formatearFecha(c.fechaEmision)],
     ['Válida hasta', formatearFecha(c.validaHasta)],
     ['Forma de pago', c.formaPago || '-'],
     ['Ejecutivo', c.ejecutivo.nombre || '-'],

@@ -22,11 +22,11 @@ export function CardCliente({ cliente, errores, mostrarTodos, onCambio }: Props)
   return (
     <section className="card" aria-labelledby="titulo-cliente">
       <h2 id="titulo-cliente" className="card__titulo">
-        <span className="card__numero">1</span> Datos del cliente
+        <span className="card__numero">2</span> Datos del cliente
       </h2>
 
       <Campo
-        etiqueta="Nombre o razón social"
+        etiqueta="Nombre / Empresa"
         valor={cliente.nombre}
         onCambio={(nombre) => onCambio({ ...cliente, nombre })}
         onBlur={tocar('nombre')}
@@ -35,7 +35,7 @@ export function CardCliente({ cliente, errores, mostrarTodos, onCambio }: Props)
         autoCapitalize="words"
       />
       <Campo
-        etiqueta="RUC o cédula"
+        etiqueta="RUC / CI"
         valor={cliente.identificacion}
         onCambio={(v) => onCambio({ ...cliente, identificacion: v.replace(/\D/g, '').slice(0, 13) })}
         onBlur={tocar('identificacion')}
@@ -53,7 +53,17 @@ export function CardCliente({ cliente, errores, mostrarTodos, onCambio }: Props)
         autoComplete="off"
       />
       <Campo
-        etiqueta="Correo (opcional)"
+        etiqueta="Teléfono (opcional)"
+        valor={cliente.telefono ?? ''}
+        onCambio={(telefono) => onCambio({ ...cliente, telefono })}
+        onBlur={tocar('telefono')}
+        error={errorDe('telefono')}
+        type="tel"
+        inputMode="tel"
+        autoComplete="off"
+      />
+      <Campo
+        etiqueta="Correo electrónico (opcional)"
         valor={cliente.correo ?? ''}
         onCambio={(correo) => onCambio({ ...cliente, correo })}
         onBlur={tocar('correo')}

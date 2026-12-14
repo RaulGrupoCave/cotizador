@@ -5,6 +5,10 @@ import type { Cliente, CotizacionLista, Ejecutivo, Empresa, ItemCotizacion } fro
 export interface DatosCotizacion {
   numero: string
   fecha: Date
+  /** Omitir = la misma `fecha`. */
+  fechaEmision?: Date
+  /** Omitir = fecha de emisión + días de validez de la empresa. */
+  validaHasta?: Date
   empresa: Empresa
   cliente: Cliente
   items: ItemCotizacion[]
@@ -15,10 +19,14 @@ export interface DatosCotizacion {
   formaPago: string
   /** Observación general de la cotización (opcional). */
   observacion?: string
+  /** Términos y condiciones escritos por el vendedor (opcional). */
+  terminos?: string
 }
 
 /** Largo máximo de la observación general (cabe holgada en el PDF). */
 export const LARGO_MAXIMO_OBSERVACION = 600
+/** Largo máximo de los términos y condiciones. */
+export const LARGO_MAXIMO_TERMINOS = 1500
 /** Largo máximo de la descripción de cada producto. */
 export const LARGO_MAXIMO_DESCRIPCION_PRODUCTO = 250
 
@@ -40,14 +48,17 @@ export function armarCotizacion(datos: DatosCotizacion): CotizacionLista {
     descripcion: limpiarTexto(item.descripcion, LARGO_MAXIMO_DESCRIPCION_PRODUCTO) || undefined,
   }))
   const { lineas, totales } = calcularCotizacion(items, datos.ivaPorcentaje, datos.precioEspecialCentavos)
+  const fechaEmision = datos.fechaEmision ?? datos.fecha
   return {
     numero: datos.numero,
     fecha: datos.fecha,
+    fechaEmision,
     empresa: datos.empresa,
     cliente: {
       ...datos.cliente,
       nombre: datos.cliente.nombre.trim(),
       direccion: datos.cliente.direccion.trim(),
+      telefono: datos.cliente.telefono?.trim() || undefined,
       correo: datos.cliente.correo?.trim() || undefined,
     },
     lineas,
@@ -60,6 +71,7 @@ export function armarCotizacion(datos: DatosCotizacion): CotizacionLista {
     },
     formaPago: datos.formaPago.trim(),
     observacion: limpiarTexto(datos.observacion),
-    validaHasta: sumarDias(datos.fecha, datos.empresa.diasValidez),
+    terminos: limpiarTexto(datos.terminos, LARGO_MAXIMO_TERMINOS),
+    validaHasta: datos.validaHasta ?? sumarDias(fechaEmision, datos.empresa.diasValidez),
   }
 }

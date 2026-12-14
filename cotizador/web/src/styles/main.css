@@ -21,13 +21,14 @@
 
 /* Pantalla: selección de empresa (src/features/empresa) */
 @import './empresa/seleccion-empresa.css';
+@import './empresa/card-empresa.css';
 
 /* Pantalla: cotización (src/features/cotizacion) */
 @import './cotizacion/pantalla.css';
 @import './cotizacion/previsualizacion.css';
 @import './cotizacion/generada.css';
 
-/* Card 2: productos (src/features/items) */
+/* Card 4: productos (src/features/items) */
 @import './items/buscador.css';
 @import './items/productos.css';
 @import './items/resumen-precios.css';

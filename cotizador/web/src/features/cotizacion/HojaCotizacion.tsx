@@ -119,8 +119,15 @@ export function HojaCotizacion({ cotizacion }: Props) {
 
         {cotizacion.observacion && (
           <div className="hoja__notas hoja__observacion">
-            <span className="hoja__etiqueta">Observación</span>
+            <span className="hoja__etiqueta">Observaciones</span>
             <p>{cotizacion.observacion}</p>
+          </div>
+        )}
+
+        {cotizacion.terminos && (
+          <div className="hoja__notas hoja__observacion">
+            <span className="hoja__etiqueta">Términos y condiciones</span>
+            <p>{cotizacion.terminos}</p>
           </div>
         )}
 

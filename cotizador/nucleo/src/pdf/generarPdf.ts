@@ -327,19 +327,33 @@ async function dibujarPdf(cotizacion: CotizacionLista, opciones: OpcionesPdf): P
   texto(formatearDolares(totales.totalCentavos), DERECHA - 5, yTotal + 7.3, { align: 'right' })
   y = yTotal + altoTotal + 8
 
-  // 6. Observación de la cotización (si hay) y notas / condiciones de la empresa
-  if (cotizacion.observacion) {
+  // 6. Observaciones, términos y condiciones del vendedor (si hay) y notas de la empresa
+  const limite = ALTO - ALTO_FRANJA - 8
+  const bloqueTexto = (titulo: string, contenido: string) => {
+    if (!contenido) return
     fuente(9, 'normal', TEXTO)
-    const partes: string[] = doc.splitTextToSize(seguro(cotizacion.observacion), DERECHA - MARGEN)
-    if (y + 6 + partes.length * 4.5 > ALTO - ALTO_FRANJA - 8) {
+    const partes: string[] = doc.splitTextToSize(seguro(contenido), DERECHA - MARGEN)
+    const alto = 5 + partes.length * 4.5
+    // Si no cabe aquí pero sí en una página, pasa entero a la siguiente; si es más largo, se reparte.
+    if (y + alto > limite && (alto <= limite - 20 || y + 15 > limite)) {
       doc.addPage()
       y = 20
     }
-    etiqueta('Observación', MARGEN, y)
+    etiqueta(titulo, MARGEN, y)
     fuente(9, 'normal', TEXTO)
-    texto(partes, MARGEN, y + 5, { lineHeightFactor: 1.4 })
-    y += 5 + partes.length * 4.5 + 6
+    y += 5
+    for (const linea of partes) {
+      if (y > limite) {
+        doc.addPage()
+        y = 20
+      }
+      texto(linea, MARGEN, y)
+      y += 4.5
+    }
+    y += 6
   }
+  bloqueTexto('Observaciones', cotizacion.observacion)
+  bloqueTexto('Términos y condiciones', cotizacion.terminos)
   if (empresa.notasPorDefecto.length > 0) {
     etiqueta('Condiciones', MARGEN, y)
     fuente(8.5, 'normal', TEXTO)

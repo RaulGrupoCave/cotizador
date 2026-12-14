@@ -1,0 +1,70 @@
+/* Card 1: empresa escogida (CardEmpresa.tsx) y asesor (DatosAsesor.tsx). */
+
+.card-empresa {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.card-empresa .logo-empresa__texto {
+  display: none;
+}
+
+.card-empresa__datos {
+  flex: 1 1 160px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.card-empresa__datos span {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.card-empresa .boton {
+  flex: 1 1 100%;
+}
+
+.asesor-resumen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde);
+}
+
+.asesor-resumen__datos {
+  min-width: 0;
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.asesor-resumen__datos span {
+  display: block;
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+}
+
+.asesor-resumen__cambiar {
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: transparent;
+  color: var(--texto);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (min-width: 640px) {
+  .card-empresa .boton {
+    flex: 0 0 auto;
+  }
+}

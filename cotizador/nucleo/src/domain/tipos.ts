@@ -77,7 +77,10 @@ export interface Cotizacion {
 /** Cotización ya generada: datos congelados y calculados, listos para la vista final y el PDF. */
 export interface CotizacionLista {
   numero: string
+  /** Momento en que se generó: sale en la franja del pie y ordena el historial. */
   fecha: Date
+  /** "Fecha de emisión" de la hoja. En la web se puede cambiar; si no, es la misma `fecha`. */
+  fechaEmision: Date
   empresa: Empresa
   cliente: Cliente
   lineas: LineaCalculada[]
@@ -87,6 +90,8 @@ export interface CotizacionLista {
   formaPago: string
   /** Observación general de la cotización (tiempo de entrega, condiciones del trabajo…). Vacía = no se muestra. */
   observacion: string
-  /** Fecha de emisión + días de validez de la empresa. */
+  /** Términos y condiciones que escribe el vendedor. Vacío = no se muestra. */
+  terminos: string
+  /** Por defecto, fecha de emisión + días de validez de la empresa. */
   validaHasta: Date
 }

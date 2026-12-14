@@ -1,7 +1,6 @@
 import { useId } from 'react'
 import { porcentajeDescuento, type LineaCalculada, type Totales } from '@cotizador/nucleo/domain/calculos'
-import { CampoTexto } from '../../components/CampoTexto'
-import { LARGO_MAXIMO_DESCRIPCION_PRODUCTO, LARGO_MAXIMO_OBSERVACION } from '@cotizador/nucleo/domain/cotizacion'
+import { LARGO_MAXIMO_DESCRIPCION_PRODUCTO } from '@cotizador/nucleo/domain/cotizacion'
 import { formatearDolares, formatearNumero } from '@cotizador/nucleo/domain/dinero'
 import type { Producto } from '@cotizador/nucleo/domain/tipos'
 import { BuscadorProductos } from './BuscadorProductos'
@@ -17,11 +16,8 @@ interface Props {
   errorGeneral?: string
   precioEspecial: string
   errorPrecioEspecial?: string
-  /** Observación general de la cotización (no es la descripción de cada producto). */
-  observacion: string
   onCambio: (codigo: string, entrada: EntradaProducto | null) => void
   onCambioPrecioEspecial: (texto: string) => void
-  onCambioObservacion: (observacion: string) => void
 }
 
 function sumarCantidad(texto: string, delta: number): number {
@@ -39,10 +35,8 @@ export function CardProductos({
   errorGeneral,
   precioEspecial,
   errorPrecioEspecial,
-  observacion,
   onCambio,
   onCambioPrecioEspecial,
-  onCambioObservacion,
 }: Props) {
   const idEspecial = useId()
   const porCodigo = new Map(productos.map((p) => [p.codigo, p]))
@@ -60,7 +54,7 @@ export function CardProductos({
   return (
     <section className="card" aria-labelledby="titulo-productos">
       <h2 id="titulo-productos" className="card__titulo">
-        <span className="card__numero">2</span> Productos
+        <span className="card__numero">4</span> Productos
       </h2>
 
       <BuscadorProductos
@@ -186,16 +180,6 @@ export function CardProductos({
           <p className="resumen-precios__nota">Valores sin IVA</p>
         </div>
       )}
-
-      <CampoTexto
-        etiqueta="Observación (opcional)"
-        valor={observacion}
-        onCambio={onCambioObservacion}
-        ayuda="Tiempo de entrega, condiciones u otra observación general. Sale en el PDF debajo de los totales."
-        maxLength={LARGO_MAXIMO_OBSERVACION}
-        rows={3}
-        autoCapitalize="sentences"
-      />
     </section>
   )
 }
