@@ -7,6 +7,8 @@ import { leerConfig } from './config'
 import { firmaValida, mismoTexto } from './firma'
 import { atenderHistorial, RUTA_HISTORIAL } from './historial'
 import { crearInterpreteIA } from './ia'
+import { cargarPresentaciones } from './presentaciones'
+import { palabrasReservadas } from './conversacion'
 import { crearClienteWhatsapp, firmaMetaValida, mensajesEntrantes, type EventoWhatsapp } from './whatsapp'
 
 // Servidor del bot de cotizaciones por WhatsApp. Ver PLAN_CHATWOOT.md.
@@ -19,6 +21,8 @@ const LIMITE_CUERPO = 1024 * 1024
 
 // Si una lista de productos está mal, el bot no arranca y dice qué archivo y fila corregir.
 for (const { empresaId, productos } of cargarCatalogos()) console.log(`[bot] Lista de ${empresaId}: ${productos} productos`)
+// Igual con las presentaciones: si un título o alias está repetido o choca con un producto o una palabra del bot, no arranca.
+console.log(`[bot] Presentaciones activas: ${cargarPresentaciones(palabrasReservadas())}`)
 
 const config = leerConfig()
 const almacen = abrirAlmacen(config.carpetaDatos)

@@ -9,7 +9,9 @@ import { formatearCantidad } from '@cotizador/nucleo/domain/formato'
 import { esCorreoValido, esTelefonoValido, validarIdentificacion } from '@cotizador/nucleo/domain/validaciones'
 import {
   agregarItem,
+  borradorSinPresentaciones,
   comoIdentificacion,
+  enviarPresentacion,
   empresaElegida,
   esRespuestaDirecta,
   esSoloEmpresa,
@@ -19,8 +21,11 @@ import {
   limpio,
   listaProductos,
   nombreEmpresa,
+  NO_ENCONTRE_PRESENTACION,
   nuevoBorrador,
+  ofrecerPresentaciones,
   partirMensaje,
+  pedidoDePresentacion,
   pasoDesde,
   pasoFinal,
   preguntaSiguiente,
@@ -36,6 +41,7 @@ import {
   type Resultado,
 } from './conversacion'
 import type { ConsultaIA, Interprete, Lectura } from './ia'
+import { confundibles, presentacionPorId } from './presentaciones'
 
 // Une la IA con la conversación: decide cuándo consultarla y aplica lo que entendió.
 // La IA solo propone: aquí se valida cada dato (códigos de la lista, cédula, correo, fechas, textos que sí
@@ -99,6 +105,9 @@ export function aplicarLectura(anterior: Borrador, original: Lectura, mensaje: s
       return avisar(`Esta cotización es de **${nombreEmpresa(empresaId)}**. Para hacerla con otra empresa escribe **NUEVA**.`)
     case 'ver_productos':
       return { borrador, acciones: listaProductos(empresaId).map((texto) => ({ tipo: 'texto', texto })) }
+    // Normalmente la atiende presentacionConIA(); aquí solo si la IA no pudo escoger.
+    case 'presentacion':
+      return avisar(NO_ENCONTRE_PRESENTACION)
   }
 
   const agregados: string[] = []
@@ -311,6 +320,33 @@ export function aplicarLectura(anterior: Borrador, original: Lectura, mensaje: s
 }
 
 /**
+ * La IA escoge la presentación que pide el vendedor. Solo devuelve números de la lista: el link sale del JSON.
+ * Si no está segura, o lo que escribió no distingue entre dos parecidas, se pregunta con una lista numerada.
+ * `null` = la IA no pudo o no encontró ninguna: siguen las reglas.
+ */
+async function presentacionConIA(
+  anterior: Borrador | null,
+  mensaje: string,
+  interprete: Interprete,
+  registrar: (consulta: ConsultaIA) => void,
+  ahora: Date,
+): Promise<Resultado | null> {
+  if (!interprete.elegirPresentacion) return null
+  const { eleccion, consulta } = await interprete.elegirPresentacion(mensaje, anterior?.paso ?? 'empresa')
+  registrar(consulta)
+  if (!eleccion) return null
+  const elegidas = [...new Set(eleccion.ids)].flatMap((id) => presentacionPorId(id) ?? []).slice(0, 3)
+  if (elegidas.length === 0) return null
+  const borrador = borradorSinPresentaciones(anterior)
+  if (elegidas.length === 1 && eleccion.segura) {
+    const parecidas = confundibles(elegidas[0], mensaje)
+    if (parecidas.length === 1) return enviarPresentacion(borrador, elegidas[0], 'ia', mensaje, ahora)
+    return ofrecerPresentaciones(borrador, parecidas, '¿Cuál de estas presentaciones?')
+  }
+  return ofrecerPresentaciones(borrador, elegidas, '¿Cuál de estas presentaciones?')
+}
+
+/**
  * Avanza la conversación con ayuda de la IA. Las respuestas cortas y las palabras clave las contestan las reglas,
  * sin consultarla; si la IA falla o no entiende, también siguen las reglas (responder()).
  */
@@ -323,6 +359,13 @@ export async function responderConIA(
   ahora = new Date(),
 ): Promise<Resultado> {
   const porReglas = () => responder(anterior, mensaje, asesorGuardado, ahora, true)
+
+  // Presentaciones: las reglas atienden el título, los alias y las búsquedas claras; la IA, el resto.
+  const presentacion = pedidoDePresentacion(anterior, mensaje)
+  if (presentacion) {
+    const conIA = presentacion.necesitaIA ? await presentacionConIA(anterior, mensaje, interprete, registrar, ahora) : null
+    return conIA ?? porReglas()
+  }
   let borrador: Borrador = anterior ? structuredClone(anterior) : nuevoBorrador()
   let texto = mensaje
 
@@ -358,6 +401,11 @@ export async function responderConIA(
 
   const { lectura, consulta } = await interprete.leer(borrador, texto, ahora)
   registrar(consulta)
+  // Pidió una presentación sin las palabras que la reconocen ("lo de los tótems de riocentro samborondón").
+  if (lectura?.accion === 'presentacion' && !encabezado) {
+    const conIA = await presentacionConIA(anterior, texto, interprete, registrar, ahora)
+    if (conIA) return conIA
+  }
   // El nombre de la empresa que se acaba de elegir no es un pedido de cambiarla.
   if (encabezado && lectura?.accion === 'cambiar_empresa') lectura.accion = 'datos'
 

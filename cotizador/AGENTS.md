@@ -64,6 +64,7 @@ cotizador/
         condiciones.ts   # formas de pago que se pueden escoger (web y bot)
         impuestos.ts     # % de IVA
         precios/         # listas/lista_producto_<empresa>.csv (una por empresa) + leerLista.ts
+        presentaciones/  # presentaciones.json (links de Canva que manda el bot; títulos y ciudades los edita el usuario) + leerPresentaciones.ts
       domain/
         tipos.ts         # tipos: Empresa, Cliente, Ejecutivo, ItemCotizacion, Cotizacion, CotizacionLista
         calculos.ts      # subtotal, descuentos, IVA, total (funciones puras)

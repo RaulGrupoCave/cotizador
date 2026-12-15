@@ -9,7 +9,7 @@ import {
   type ResumenCotizacion,
 } from '@cotizador/nucleo/domain/historial'
 import type { CotizacionLista, IdEmpresa } from '@cotizador/nucleo/domain/tipos'
-import type { AsesorBot, Borrador } from './conversacion'
+import type { AsesorBot, Borrador, ComoSeEncontro } from './conversacion'
 import type { ConsultaIA } from './ia'
 
 // Persistencia del servidor en SQLite (bot/datos/cotizador.db): mensajes ya procesados,
@@ -25,6 +25,21 @@ export interface CotizacionRegistrada extends CotizacionGuardada {
   conversacionId: number | null
   /** Contacto que escribió al bot ("cw:12", "wa:5939…"). */
   contacto: string | null
+}
+
+/** Un link de presentación que mandó el bot (historial obligatorio: qué hizo y para quién). */
+export interface PresentacionEnviada {
+  fecha: number
+  conversacionId: number
+  /** Contacto que la pidió ("cw:12", "wa:5939…"). */
+  contacto: string
+  /** Nombre del asesor guardado para ese contacto, si ya lo dio. */
+  vendedor: string | null
+  presentacionId: number
+  titulo: string
+  como: ComoSeEncontro
+  /** Lo que escribió el asesor. */
+  pedido: string
 }
 
 export interface Almacen {
@@ -54,6 +69,10 @@ export interface Almacen {
    * como marcas ("[RUC_1]"); el mensaje original está en Chatwoot (`mensajeId`).
    */
   registrarConsultaIA(consulta: ConsultaIA, origen: { conversacionId: number; mensajeId: string }): void
+  /** Guarda el envío de un link de presentación (no se borra). */
+  registrarPresentacion(envio: Omit<PresentacionEnviada, 'fecha'>): void
+  /** Los envíos de presentaciones, del más nuevo al más antiguo. */
+  listarPresentacionesEnviadas(): PresentacionEnviada[]
   cerrar(): void
 }
 
@@ -143,6 +162,10 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
       id INTEGER PRIMARY KEY, fecha INTEGER NOT NULL, conversacion INTEGER NOT NULL, mensaje TEXT NOT NULL,
       modelo TEXT NOT NULL, paso TEXT NOT NULL, milisegundos INTEGER NOT NULL, lectura TEXT, error TEXT
     );
+    CREATE TABLE IF NOT EXISTS presentaciones_enviadas (
+      id INTEGER PRIMARY KEY, fecha INTEGER NOT NULL, conversacion INTEGER NOT NULL, contacto TEXT NOT NULL, vendedor TEXT,
+      presentacion INTEGER NOT NULL, titulo TEXT NOT NULL, como TEXT NOT NULL, pedido TEXT NOT NULL
+    );
   `)
   ampliarTabla(db, 'cotizaciones', COLUMNAS_NUEVAS)
   ampliarTabla(db, 'cotizacion_productos', ['grava_iva INTEGER'])
@@ -191,6 +214,14 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
 
   const insertarConsultaIA = db.prepare(
     'INSERT INTO consultas_ia (fecha, conversacion, mensaje, modelo, paso, milisegundos, lectura, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+
+  const insertarPresentacion = db.prepare(
+    'INSERT INTO presentaciones_enviadas (fecha, conversacion, contacto, vendedor, presentacion, titulo, como, pedido) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+  const selectPresentaciones = db.prepare(
+    'SELECT fecha, conversacion AS conversacionId, contacto, vendedor, presentacion AS presentacionId, titulo, como, pedido ' +
+      'FROM presentaciones_enviadas ORDER BY fecha DESC, id DESC',
   )
 
   return {
@@ -355,6 +386,14 @@ export function abrirAlmacen(carpetaOArchivo: string, ahora: () => number = Date
     registrarConsultaIA({ modelo, paso, milisegundos, lectura, error }, { conversacionId, mensajeId }) {
       const datos = lectura && JSON.stringify(lectura)
       insertarConsultaIA.run(ahora(), conversacionId, mensajeId, modelo, paso, milisegundos, datos, error ?? null)
+    },
+
+    registrarPresentacion({ conversacionId, contacto, vendedor, presentacionId, titulo, como, pedido }) {
+      insertarPresentacion.run(ahora(), conversacionId, contacto, vendedor, presentacionId, titulo, como, pedido)
+    },
+
+    listarPresentacionesEnviadas() {
+      return selectPresentaciones.all() as unknown as PresentacionEnviada[]
     },
 
     cerrar: () => db.close(),

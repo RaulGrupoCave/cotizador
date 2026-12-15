@@ -6,7 +6,7 @@ Bot de cotizaciones por WhatsApp (fuera del alcance original de la v1; Meta dire
 
 > El código del bot, las 4 empresas y el PDF nuevo ya están en `main` (unidos el 2026-12-11). Desde el 2026-12-11 el cotizador está separado en `web/`, `bot/` y `nucleo/` (ver AGENTS.md §3).
 
-> **Estado (2026-12-14): en camino a producción (Fase 7), con las cuentas de la empresa.** La app web y el bot funcionan; el historial común (bot y web) ya se ve en la página. La IA que interpreta los mensajes (Fase 8) ya está en el bot: falta la clave y medirla.
+> **Estado (2026-12-14): en camino a producción (Fase 7), con las cuentas de la empresa.** La app web y el bot funcionan; el historial común (bot y web) ya se ve en la página. La IA que interpreta los mensajes (Fase 8) ya está en el bot: falta la clave y medirla. **Fase 9 (2026-12-15):** links de las presentaciones de Canva por palabra reservada en el bot: programada y con pruebas; falta medir la IA (la clave de `bot/.env` da error 401) y probarla en Chatwoot.
 > Quedan sin marcar duplicar una cotización del historial (Fase 6) y el autocompletar clientes (Fase 2), y los puntos que dependen de una respuesta del negocio (abajo, "Por confirmar con el negocio"); ninguno impide desplegar. La PWA pasó a la v2.
 
 ## Objetivo de la v1
@@ -178,6 +178,47 @@ Objetivo: que haya los menos fallos posibles al armar las cotizaciones. Reglas e
 - [ ] Ver esas interpretaciones desde una pantalla.
 
 **Aceptación:** con los mismos casos de prueba, comete menos errores que la interpretación por reglas y nunca cotiza un producto o precio que no está en la lista.
+
+## Fase 9 — Presentaciones (links de Canva) en el bot
+
+Pedido del usuario (2026-12-15): el asesor escribe el **título** de una presentación (hoja PRESENTACIONES del Excel comercial) y el bot le manda su link. La IA ayuda cuando no lo escribe exacto, para que haya los menos errores posibles. Solo el bot; la página web no cambia.
+
+**Reglas**
+- Los datos salen de `nucleo/src/config/presentaciones/presentaciones.json`. **El link sale siempre del JSON, nunca de la IA.**
+- **Títulos, ciudades y demás campos los corrige el usuario a mano**: el código no los cambia ni los "arregla". Lo único que se agregó fue `alias`.
+- Ante la duda, preguntar en vez de adivinar: mejor una lista para elegir que un link equivocado.
+- Es un comando como *MIS DATOS* o *PRODUCTOS*: funciona en cualquier paso y **no cambia la cotización a medias**.
+
+**Datos**
+- [x] (2026-12-15) `presentaciones.json` con las 55 presentaciones, copia fiel del Excel, más 184 `alias` (minúsculas, sin tildes, únicos, ninguno igual a un título; "P.S." = Paseo Shopping, supuesto). Ningún título ni alias es igual a un producto o a una palabra del bot.
+- [x] (2026-12-15) Lector en el núcleo (`nucleo/src/config/presentaciones/leerPresentaciones.ts`) que use las presentaciones con estado **Activo** y quite espacios al inicio y al final del link al usarlo (el de "Temporada Playa" empieza con un espacio). No cambia el archivo.
+- [x] (2026-12-15) Revisión al arrancar el bot: si hay dos títulos o alias iguales (comparados sin mayúsculas, tildes ni signos), un link vacío o que no empiece con `https://`, o un título/alias igual a un producto o a una palabra del bot, **el bot no arranca** y dice el id y el problema (como con las listas de precios). Lo mismo en `pnpm test`.
+- [ ] Comando para regenerar el JSON desde el Excel. Mientras tanto: el usuario edita el Excel → se vuelve a generar el JSON (comando `pnpm presentaciones:importar <xlsx>`, conserva los `alias` por id) → se reinicia el bot. Las presentaciones nuevas salen sin alias hasta que se les pongan.
+
+**Cómo encuentra el bot la presentación (de lo más seguro a lo menos)**
+- [x] (2026-12-15) **1. Título o alias exacto, sin IA.** El mensaje completo, sin mayúsculas, tildes ni signos, es igual a un título o a un alias → se manda el link al instante. También con "presentación", "link" o "brochure de" delante ("link tótems village plaza").
+- [x] (2026-12-15) **2. Búsqueda por reglas, sin IA.** Mensajes que piden una presentación ("presentación tótems ambato", "pásame el link de vallas manta"): se busca con el buscador del núcleo (`buscar.ts`) en título, alias, ciudad, categoría, tipo de medio y palabras clave. Una sola clara → se manda. Varias → lista numerada (máx. 8) y el asesor responde con el número. Ninguna → "No encontré esa presentación. Escribe **PRESENTACIONES** para ver la lista."
+- [x] (2026-12-15) **3. IA, solo si las reglas no bastan** (ninguna, aproximadas o más de 3 opciones). Es una consulta aparte y corta (`elegirPresentacion()` en `bot/ia.ts`), así la lista de presentaciones no viaja en cada mensaje de la cotización; además la lectura normal tiene la acción `presentacion` para los pedidos sin "link/presentación" ("lo de los tótems del riocentro"). A la IA le van el mensaje (con cédulas, teléfonos y correos tapados) y la lista de presentaciones (id, título, alias, ciudad, categoría, palabras clave); **nunca los links**. Devuelve de 1 a 3 **ids** y si está segura. El código revisa que los ids existan: uno y segura → se manda; si no → lista numerada.
+- [x] (2026-12-15) **PRESENTACIONES** (y "ver presentaciones", "lista de presentaciones"): todos los títulos agrupados por categoría, los destacados primero, en varios mensajes si no caben (4096 caracteres).
+- [x] (2026-12-15) Siempre se pregunta (lista numerada, aunque la IA esté segura) cuando las opciones se diferencian solo en **con precios / sin precios**, o son del mismo lugar con distinto medio ("Tótems Mall del Sur" / "Pantallas Mall del Sur").
+
+**Respuesta y conversación**
+- [x] (2026-12-15) El link se manda en un mensaje propio: título en negrita (`**`), descripción y link solo en su línea (para que WhatsApp muestre la vista previa).
+- [x] (2026-12-15) Después, en otro mensaje, el bot repite en una línea lo que esperaba de la cotización (si había una a medias).
+- [x] (2026-12-15) La lista numerada de presentaciones se guarda aparte en el borrador: un número responde a esa lista solo en el mensaje siguiente; después vuelve a ser cantidad o respuesta de la cotización.
+- [x] (2026-12-15) Sin empresa elegida también funciona (las presentaciones no dependen de la empresa de la cotización).
+
+**Historial (obligatorio)**
+- [x] (2026-12-15) Tabla `presentaciones_enviadas` en SQLite: fecha, contacto, vendedor, id y título de la presentación, mensaje del asesor y cómo se encontró (exacto, búsqueda, IA o elegida de la lista). Las conversaciones completas siguen en Chatwoot.
+- [ ] (Después) Mostrar los envíos en la sección Historial de la página web.
+
+**Pruebas**
+- [x] (2026-12-15) Pruebas automáticas (`bot/presentaciones.test.ts`; usan presentaciones de prueba, no el JSON que se edita a mano, salvo para revisar que el archivo real carga y que cada título y alias manda la suya): cada título y cada alias manda su link; con tildes/mayúsculas/signos distintos también; "brochure" solo pregunta con o sin precios; un número tras la lista elige bien y luego no se confunde con la cotización; la cotización a medias no cambia; un JSON con errores no deja arrancar.
+- [x] (2026-12-15) Pedidos inventados de presentaciones en `pnpm bot:probar-ia` (escritos con errores, sin tildes, abreviados) para medir aciertos de la IA.
+- [ ] Correr `pnpm bot:probar-ia` con una clave válida (el 2026-12-15 la de `bot/.env` dio error 401: solo pasaron los casos que resuelven las reglas).
+- [ ] Probar en Chatwoot (en el simulador `pnpm bot:probar` ya funciona) que el link llega con su vista previa.
+
+**Aceptación:** al escribir el título o un alias de cualquier presentación activa, el bot manda su link correcto sin consultar la IA; con pedidos escritos a la ligera acierta o pregunta, y nunca manda un link que no está en el JSON; cada envío queda registrado con quién lo pidió.
 
 ## Por confirmar con el negocio (no impide desplegar)
 

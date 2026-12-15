@@ -18,9 +18,19 @@ import { resolverFechas, type FechasEscritas, type FechasResueltas } from '@coti
 import { formatearCantidad, formatearFecha } from '@cotizador/nucleo/domain/formato'
 import type { IdEmpresa, ItemCotizacion } from '@cotizador/nucleo/domain/tipos'
 import { esCorreoValido, esTelefonoValido, validarIdentificacion } from '@cotizador/nucleo/domain/validaciones'
-import { normalizar } from '@cotizador/nucleo/domain/buscar'
+import { compactar, normalizar } from '@cotizador/nucleo/domain/buscar'
 import { obtenerProductos } from './catalogo'
 import { catalogoDe, interpretarPedidos, todosLosProductos } from './interpretar'
+import {
+  confundibles,
+  leerPedidoPresentacion,
+  MAXIMO_OPCIONES,
+  mensajePresentacion,
+  ordenDeLista,
+  presentacionPorId,
+  type PedidoPresentacion,
+  type Presentacion,
+} from './presentaciones'
 
 // Conversación paso a paso por WhatsApp. Función pura: recibe el borrador y el mensaje,
 // devuelve el borrador nuevo y las acciones a ejecutar (enviar texto, pasar a humano, generar PDF).
@@ -83,6 +93,11 @@ export interface Borrador {
   enEspera?: PedidoPendiente[]
   /** La IA está activa: las preguntas invitan a escribir con libertad. Se actualiza en cada mensaje. */
   conIA?: boolean
+  /**
+   * Ids de las presentaciones que se acaban de ofrecer en una lista numerada. Solo valen para el mensaje
+   * siguiente: un número las elige; cualquier otra cosa las descarta y sigue la cotización.
+   */
+  presentacionesPendientes?: number[]
 }
 
 export interface PedidoPendiente {
@@ -98,6 +113,11 @@ export type Accion =
   | { tipo: 'humano'; texto: string; motivo: string }
   /** Generar y enviar el PDF con los datos del borrador (paso "confirmar"). */
   | { tipo: 'generar' }
+  /** Enviar el link de una presentación (`texto`) y registrar el envío en el historial. */
+  | { tipo: 'presentacion'; texto: string; presentacion: { id: number; titulo: string }; como: ComoSeEncontro; pedido: string }
+
+/** Cómo se encontró la presentación enviada (queda en el historial). */
+export type ComoSeEncontro = 'exacto' | 'busqueda' | 'ia' | 'lista'
 
 export interface Resultado {
   borrador: Borrador | null
@@ -190,7 +210,7 @@ export function nuevoBorrador(): Borrador {
 
 /** Minúsculas, sin tildes ni signos al final: "¡Sí!" → "si". */
 export function limpio(texto: string): string {
-  return normalizar(texto).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim()
+  return compactar(texto)
 }
 
 /**
@@ -722,6 +742,11 @@ const COMANDOS = new Set([
   ...PALABRAS_FECHAS, ...PALABRAS_MIS_DATOS, ...PALABRAS_LISTA, 'cancelar', 'cancela', 'nueva', 'nueva cotizacion', 'empezar', 'reiniciar',
 ])
 
+/** Lo que un título o alias de presentación no puede ser: palabras clave del bot, y nombres y códigos de productos. */
+export function palabrasReservadas(): string[] {
+  return [...COMANDOS, ...EMPRESAS.flatMap((e) => obtenerProductos(e.id).flatMap((p) => [p.nombre, p.codigo]))]
+}
+
 /** El mensaje es solo el número o el nombre de una empresa ("2", "Duo Print"). */
 export function esSoloEmpresa(m: string): boolean {
   return /^\d+$/.test(m) || EMPRESAS.some((e) => limpio(e.nombreComercial).replace(/ /g, '') === m.replace(/ /g, ''))
@@ -762,6 +787,126 @@ export function esRespuestaDirecta(borrador: Borrador, mensaje: string): boolean
  * `ahora`: para la fecha de emisión y la validez.
  * `conIA`: la IA está activa y ya revisó el mensaje (o no hacía falta). Ver responderConIA() en agente.ts.
  */
+// ---------- Presentaciones (links de Canva) ----------
+
+/** Pasos donde no se buscan presentaciones: ahí el vendedor escribe sus propios datos. */
+const PASOS_SIN_PRESENTACIONES: Paso[] = ['asesorNombre', 'asesorCorreo']
+
+/** Un borrador que no tiene nada de la cotización no se guarda (así el próximo mensaje recibe el saludo). */
+function siTieneAlgo(borrador: Borrador | null): Borrador | null {
+  if (!borrador) return null
+  const vacio = borrador.paso === 'empresa' && borrador.items.length === 0 && !borrador.textoPendiente && !borrador.presentacionesPendientes
+  return vacio ? null : borrador
+}
+
+/** El borrador tal como estaba, sin la lista de presentaciones ofrecida (ya se respondió). */
+export function borradorSinPresentaciones(anterior: Borrador | null): Borrador | null {
+  if (!anterior) return null
+  const borrador = structuredClone(anterior)
+  borrador.presentacionesPendientes = undefined
+  return borrador
+}
+
+/** Después de mandar un link: en qué iba la cotización, si hay una a medias. */
+function sigueLaCotizacion(borrador: Borrador | null, ahora: Date): string {
+  if (!borrador || (borrador.paso === 'empresa' && borrador.items.length === 0)) return ''
+  if (borrador.paso === 'confirmar') return 'Tu cotización sigue lista: responde **SÍ** para generar el PDF, o escribe lo que quieras cambiar.'
+  return `Seguimos con tu cotización.\n${preguntaSiguiente(borrador, ahora)}`
+}
+
+/** Manda el link de la presentación; la cotización a medias no cambia. */
+export function enviarPresentacion(
+  borrador: Borrador | null,
+  p: Presentacion,
+  como: ComoSeEncontro,
+  pedido: string,
+  ahora = new Date(),
+): Resultado {
+  const actual = siTieneAlgo(borrador)
+  const sigue = sigueLaCotizacion(actual, ahora)
+  return {
+    borrador: actual,
+    acciones: [
+      { tipo: 'presentacion', texto: mensajePresentacion(p), presentacion: { id: p.id, titulo: p.titulo }, como, pedido },
+      ...(sigue ? partirMensaje(sigue.split('\n')).map(texto) : []),
+    ],
+  }
+}
+
+/** Ofrece una lista numerada de presentaciones; el número que responda el vendedor elige una. */
+export function ofrecerPresentaciones(borrador: Borrador | null, opciones: Presentacion[], aviso: string): Resultado {
+  const lista = opciones.slice(0, MAXIMO_OPCIONES)
+  return {
+    borrador: { ...(borrador ?? nuevoBorrador()), presentacionesPendientes: lista.map((p) => p.id) },
+    acciones: partirMensaje([aviso, ...lista.map((p, i) => `${i + 1}) ${p.titulo}`), 'Responde con el **número** de la presentación.']).map(texto),
+  }
+}
+
+/** Todas las presentaciones, numeradas: las destacadas primero y luego por categoría. */
+function listaDePresentaciones(borrador: Borrador | null): Resultado {
+  const ids: number[] = []
+  const lineas = ['**Presentaciones**']
+  for (const { grupo, presentaciones } of ordenDeLista()) {
+    lineas.push('', `**${grupo}**`)
+    for (const p of presentaciones) {
+      ids.push(p.id)
+      lineas.push(`${ids.length}) ${p.titulo}`)
+    }
+  }
+  lineas.push('', 'Responde con el **número**, o escribe el título de la que quieres.')
+  return { borrador: { ...(borrador ?? nuevoBorrador()), presentacionesPendientes: ids }, acciones: partirMensaje(lineas).map(texto) }
+}
+
+export const NO_ENCONTRE_PRESENTACION = 'No encontré esa presentación. Escribe **PRESENTACIONES** para ver la lista.'
+
+/** Responde un pedido de presentación con las reglas (sin IA). */
+function responderPresentacion(borrador: Borrador | null, mensaje: string, pedido: PedidoPresentacion, ahora: Date): Resultado {
+  if (pedido.tipo === 'exacto') return enviarPresentacion(borrador, pedido.presentacion, 'exacto', mensaje, ahora)
+  if (pedido.tipo === 'lista') return listaDePresentaciones(borrador)
+  const { opciones, aproximadas } = pedido
+  if (opciones.length === 0) {
+    const sigue = sigueLaCotizacion(siTieneAlgo(borrador), ahora)
+    return { borrador: siTieneAlgo(borrador), acciones: partirMensaje([NO_ENCONTRE_PRESENTACION, ...(sigue ? ['', sigue] : [])]).map(texto) }
+  }
+  if (opciones.length === 1 && !aproximadas) {
+    const parecidas = confundibles(opciones[0], mensaje)
+    if (parecidas.length === 1) return enviarPresentacion(borrador, opciones[0], 'busqueda', mensaje, ahora)
+    return ofrecerPresentaciones(borrador, parecidas, '¿Cuál de estas presentaciones?')
+  }
+  const aviso = aproximadas
+    ? 'No encontré una con todo lo que escribiste. ¿Es alguna de estas?'
+    : opciones.length > MAXIMO_OPCIONES
+      ? `Encontré ${opciones.length}. Te muestro las primeras ${MAXIMO_OPCIONES}; escribe más detalles para afinar, o **PRESENTACIONES** para verlas todas.`
+      : '¿Cuál de estas presentaciones?'
+  return ofrecerPresentaciones(borrador, opciones, aviso)
+}
+
+/** Número que responde a la lista de presentaciones recién ofrecida. */
+function presentacionElegida(anterior: Borrador | null, m: string): Presentacion | undefined {
+  const ids = anterior?.presentacionesPendientes
+  if (!ids || !/^\d{1,2}$/.test(m)) return undefined
+  const id = ids[Number(m) - 1]
+  return id === undefined ? undefined : presentacionPorId(id)
+}
+
+function leerPedido(anterior: Borrador | null, mensaje: string): PedidoPresentacion | null {
+  const paso = anterior ? (PASOS_ANTERIORES[anterior.paso] ?? anterior.paso) : 'empresa'
+  if (PASOS_SIN_PRESENTACIONES.includes(paso)) return null
+  return leerPedidoPresentacion(mensaje, PASOS_TEXTO_LIBRE.includes(paso))
+}
+
+/**
+ * ¿El mensaje es de presentaciones? `null` = no. `necesitaIA`: pide una presentación, pero las reglas
+ * no encontraron una clara (ninguna, aproximadas o muchas): la IA puede ayudar a escoger.
+ */
+export function pedidoDePresentacion(anterior: Borrador | null, mensaje: string): { necesitaIA: boolean } | null {
+  if (presentacionElegida(anterior, limpio(mensaje))) return { necesitaIA: false }
+  const pedido = leerPedido(anterior, mensaje)
+  if (!pedido) return null
+  const necesitaIA = pedido.tipo === 'buscar' && (pedido.aproximadas || pedido.opciones.length === 0 || pedido.opciones.length > 3)
+  return { necesitaIA }
+}
+
 export function responder(
   anterior: Borrador | null,
   mensaje: string,
@@ -782,6 +927,15 @@ export function responder(
     Object.assign(borrador, nuevoBorrador())
   }
   if (asesorGuardado) borrador.asesor = asesorGuardado
+
+  // Presentaciones: funcionan en cualquier paso y no cambian la cotización a medias.
+  const elegida = presentacionElegida(anterior, m)
+  borrador.presentacionesPendientes = undefined
+  const actual = anterior === null ? null : borrador
+  if (elegida) return enviarPresentacion(actual, elegida, 'lista', mensaje, ahora)
+  const pedidoPresentacion = leerPedido(anterior, mensaje)
+  if (pedidoPresentacion) return responderPresentacion(actual, mensaje, pedidoPresentacion, ahora)
+
   /** La pregunta del paso actual, en varios mensajes si no cabe en uno (el resumen puede ser largo). */
   const preguntar = (aviso = ''): Accion[] => partirMensaje((aviso + preguntaSiguiente(borrador, ahora)).split('\n')).map(texto)
 

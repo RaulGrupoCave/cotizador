@@ -104,6 +104,17 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
     for (const accion of acciones) {
       if (accion.tipo === 'texto') {
         await mensajero.enviarTexto(conversacionId, accion.texto)
+      } else if (accion.tipo === 'presentacion') {
+        await mensajero.enviarTexto(conversacionId, accion.texto)
+        almacen.registrarPresentacion({
+          conversacionId,
+          contacto,
+          vendedor: borrador?.asesor?.nombre ?? asesor?.nombre ?? null,
+          presentacionId: accion.presentacion.id,
+          titulo: accion.presentacion.titulo,
+          como: accion.como,
+          pedido: accion.pedido,
+        })
       } else if (accion.tipo === 'humano') {
         await mensajero.enviarTexto(conversacionId, accion.texto)
         await mensajero.pasarAHumano(conversacionId, accion.motivo)
