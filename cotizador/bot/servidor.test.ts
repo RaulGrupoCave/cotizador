@@ -181,11 +181,26 @@ describe('datos del cliente en un solo mensaje', () => {
 })
 
 describe('conversación paso a paso', () => {
-  it('saluda y pregunta la empresa (1 a 4)', () => {
+  it('saluda por el nombre sin la lista de empresas, y la pregunta al seguir', () => {
     const t = textoDe(conversar('hola'))
-    expect(t).toContain('¿Para qué empresa es la cotización?')
-    expect(t).toContain('1) Duocell\n2) DuoPrint\n3) Positronics\n4) TechLed')
+    expect(t).toContain('¡Hola, Asesor! 👋 ¿En qué te puedo ayudar?')
+    expect(t).toContain('**AYUDA**')
+    expect(t).not.toContain('1) Duocell')
+    expect(textoDe(responder(null, 'hola', null))).toContain('¡Hola! 👋')
     expect(conversar('hola').borrador?.paso).toBe('empresa')
+    expect(textoDe(conversar('hola', 'qué tal'))).toContain('1) Duocell\n2) DuoPrint\n3) Positronics\n4) TechLed')
+  })
+
+  it('AYUDA o SUPERVISOR a secas pasan a una persona; dentro de una frase, no', () => {
+    expect(conversar('1', 'ayuda').acciones[0]).toMatchObject({ tipo: 'humano', texto: expect.stringContaining('supervisor') })
+    expect(conversar('supervisor').acciones[0].tipo).toBe('humano')
+    expect(conversar('1', '2 servicio de instalación', 'sin descripción', 'Ayuda con la instalación').acciones[0].tipo).toBe('texto')
+  })
+
+  it('el resumen muestra el precio unitario y la observación empieza con mayúscula', () => {
+    const r = conversar('1', '2 servicio de instalación', 'sin descripción', 'el trabajo se hará en 24 horas', 'no', '1', 'Juan Prueba\nconsumidor final\nQuito')
+    expect(textoDe(r)).toContain('• Servicio de Instalación: 2 × $250,00 = $500,00')
+    expect(textoDe(r)).toContain('Observación: El trabajo se hará en 24 horas')
   })
 
   it('elige la empresa por número o por nombre', () => {

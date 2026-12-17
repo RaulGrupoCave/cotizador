@@ -171,7 +171,7 @@ describe('pedir una presentación (sin IA)', () => {
     const observacion: Borrador = { ...enProductos(), paso: 'observacion' }
     const r = decir(observacion, 'trade')
     expect(enviada(r)).toBeUndefined()
-    expect(r.borrador?.observacion).toBe('trade')
+    expect(r.borrador?.observacion).toBe('Trade')
     expect(enviada(decir(observacion, 'Catálogo Trade'))).toBe(53)
     expect(enviada(decir(observacion, 'link de tótems manta'))).toBe(21)
   })

@@ -122,7 +122,7 @@ describe('todo en un solo mensaje', () => {
       items: [{ codigo: 'GD-003', cantidad: 2 }, { codigo: 'GD-013', cantidad: 1 }],
       cliente: { nombre: 'Comercial de Prueba', identificacion: RUC, direccion: 'quito av amazonas' },
       formaPago: 'Crédito 30 días',
-      observacion: 'entrega en 5 dias',
+      observacion: 'Entrega en 5 dias',
     })
     expect(textoDe(r)).toContain('$632,50') // (2 × 250 + 50) + IVA 15 %: lo calcula el código
     expect(await decir(r.borrador, 'Sí', interprete)).toMatchObject({ acciones: [{ tipo: 'generar' }] })

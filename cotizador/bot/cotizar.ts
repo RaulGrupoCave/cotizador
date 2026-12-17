@@ -82,6 +82,6 @@ export async function generarCotizacion(
   const pie =
     `Aquí está tu cotización ${numero} de ${empresa.nombreComercial}. ` +
     `Total: ${formatearDolares(cotizacion.totales.totalCentavos)} (IVA incluido). ` +
-    `Válida hasta el ${formatearFecha(cotizacion.validaHasta)}.\nEscribe **NUEVA** para otra cotización o **ASESOR** para hablar con una persona.`
+    `Válida hasta el ${formatearFecha(cotizacion.validaHasta)}.\nEscribe **NUEVA** para otra cotización o **AYUDA** para hablar con un supervisor.`
   return { cotizacion, pdf, nombreArchivo: nombreArchivoPdf(cotizacion), pie }
 }

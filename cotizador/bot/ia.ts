@@ -80,7 +80,7 @@ Reglas:
 
 accion:
 - datos: el mensaje trae algo para la cotización (lo normal).
-- persona: pide hablar con una persona o que lo atienda alguien. Que mencione a un asesor o vendedor no basta.
+- persona: pide hablar con una persona, un supervisor o que lo atienda alguien. Que mencione a un asesor o vendedor no basta.
 - cancelar: quiere botar toda la cotización. Quitar un producto no es cancelar.
 - nueva: quiere dejar esta cotización y empezar otra distinta.
 - ver_productos: pide la lista de productos o de precios.

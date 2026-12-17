@@ -131,7 +131,7 @@ export async function procesarMensaje(mensaje: MensajeEntrante, deps: Dependenci
     // Sin datos del cliente en el registro: solo el tipo de error.
     deps.registrarError?.(`Conversación ${etiquetaConversacion(conversacionId)}: ${error instanceof Error ? error.message : 'error desconocido'}`)
     try {
-      await mensajero.enviarTexto(conversacionId, 'Tuve un problema al preparar tu cotización. Te comunico con un asesor.')
+      await mensajero.enviarTexto(conversacionId, 'Tuve un problema al preparar tu cotización. Te comunico con un supervisor.')
       await mensajero.pasarAHumano(conversacionId, 'Error del bot al procesar el mensaje; revisar los registros del servidor.')
     } catch {
       deps.registrarError?.(`Conversación ${etiquetaConversacion(conversacionId)}: tampoco se pudo pasar a humano`)

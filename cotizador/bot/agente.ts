@@ -11,6 +11,7 @@ import {
   agregarItem,
   borradorSinPresentaciones,
   comoIdentificacion,
+  conMayusculaInicial,
   enviarPresentacion,
   empresaElegida,
   esRespuestaDirecta,
@@ -94,7 +95,7 @@ export function aplicarLectura(anterior: Borrador, original: Lectura, mensaje: s
     case 'persona':
       return {
         borrador: anterior,
-        acciones: [{ tipo: 'humano', texto: 'Te comunico con un asesor. En breve te responde una persona.', motivo: 'El cliente pidió un asesor.' }],
+        acciones: [{ tipo: 'humano', texto: 'Te comunico con un supervisor. En breve te responde una persona.', motivo: 'El vendedor pidió ayuda de una persona.' }],
       }
     // Lo que borra la cotización solo se hace con la palabra exacta, nunca por una interpretación.
     case 'cancelar':
@@ -269,7 +270,8 @@ export function aplicarLectura(anterior: Borrador, original: Lectura, mensaje: s
     } else if (lectura[campo] && !salioDelMensaje(lectura[campo], mensaje)) {
       avisos.push(`No entendí bien ${nombre}. Escribe otra vez esa parte.`)
     } else if (lectura[campo]) {
-      borrador[campo] = limpiarTexto(lectura[campo], maximo)
+      const textoLimpio = limpiarTexto(lectura[campo], maximo)
+      borrador[campo] = campo === 'observacion' ? conMayusculaInicial(textoLimpio) : textoLimpio
       anotado.push(`${etiqueta}: ${borrador[campo]}`)
     }
   }

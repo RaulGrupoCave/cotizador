@@ -127,6 +127,9 @@ export interface Resultado {
 }
 
 const PALABRAS_ASESOR = ['asesor', 'asesora', 'humano', 'persona', 'agente', 'vendedor', 'vendedora']
+/** Pasar la conversación a un supervisor: solo el mensaje a secas ("ayuda" dentro de una frase no cuenta). */
+const PALABRAS_AYUDA = ['ayuda', 'supervisor', 'supervisora', 'hablar con un supervisor']
+const TEXTO_SUPERVISOR = 'Te comunico con un supervisor. En breve te responde una persona.'
 const PALABRAS_LISTO = ['listo', 'lista', 'ya', 'nada mas', 'eso es todo', 'eso seria todo', 'es todo', 'no', 'ninguno', 'continuar', 'siguiente', 'fin']
 /** Terminar de agregar productos y pasar a sus descripciones (además de las de PALABRAS_LISTO). */
 const PALABRAS_DESCRIBIR = ['describir', 'descripcion', 'descripciones', 'describirlos', 'agregar descripcion', 'agregar descripciones']
@@ -245,13 +248,25 @@ function preguntaEmpresa(): string {
 const EJEMPLO_TODO_JUNTO =
   '*Duocell, 2 servicios de instalación y 1 visita técnica para Ferretería El Sol, consumidor final, Quito, crédito 30 días*'
 
-function saludo(conIA: boolean): string {
+/**
+ * Primer mensaje: un saludo, sin la lista de empresas (la empresa se pregunta cuando empieza una cotización).
+ * Con el nombre del asesor si ya está guardado: "¡Hola, Raúl! 👋".
+ */
+function saludo(conIA: boolean, asesor?: AsesorBot | null): string {
+  const nombre = asesor?.nombre.trim().split(/\s+/)[0]
   return [
-    '¡Hola! Soy el asistente de cotizaciones.',
-    preguntaEmpresa(),
-    ...(conIA ? [`También puedes escribir todo junto, como te salga. Por ejemplo:\n${EJEMPLO_TODO_JUNTO}`] : []),
-    'Escribe **ASESOR** en cualquier momento para hablar con una persona.',
+    `¡Hola${nombre ? `, ${nombre}` : ''}! 👋 ¿En qué te puedo ayudar?`,
+    'Puedo armarte una cotización o mandarte la presentación que necesites para tu cliente.',
+    conIA
+      ? `Escríbeme lo que tengas, como te salga, aunque sea todo junto. Por ejemplo:\n${EJEMPLO_TODO_JUNTO}`
+      : 'Para cotizar, dime primero para qué empresa es: Duocell, DuoPrint, Positronics o TechLed.',
+    'Si necesitas a un supervisor, escribe **AYUDA** en cualquier momento.',
   ].join('\n\n')
+}
+
+/** Observación con la primera letra en mayúscula ("el trabajo…" → "El trabajo…"); el resto, tal cual. */
+export function conMayusculaInicial(texto: string): string {
+  return texto.replace(/^(\s*[¡¿"'(]*)(\p{Ll})/u, (_, antes: string, letra: string) => antes + letra.toUpperCase())
 }
 
 /** "2", "duocell", "para tech led" → la empresa; si no, undefined. */
@@ -334,7 +349,8 @@ export function itemsDelBorrador(borrador: Borrador): ItemCotizacion[] {
 function lineasItems(borrador: Borrador): string[] {
   return itemsDelBorrador(borrador).map(
     (i) =>
-      `• ${formatearCantidad(i.cantidad)} × ${i.producto.nombre} — ${formatearDolares(i.cantidad * i.producto.precioCentavos)}` +
+      `• ${i.producto.nombre}: ${formatearCantidad(i.cantidad)} × ${formatearDolares(i.producto.precioCentavos)}` +
+      `${i.producto.unidad === 'unidad' ? '' : ` / ${i.producto.unidad}`} = ${formatearDolares(i.cantidad * i.producto.precioCentavos)}` +
       (i.descripcion ? `\n   ${i.descripcion.replace(/\n+/g, ' ')}` : ''),
   )
 }
@@ -534,7 +550,7 @@ function resumen(borrador: Borrador, ahora: Date): string {
     `Forma de pago: ${borrador.formaPago ?? FORMA_PAGO_POR_DEFECTO}`,
     `Asesor: ${borrador.asesor ? `${borrador.asesor.nombre} (${borrador.asesor.correo})` : 'sin datos'}`,
     '',
-    ...(borrador.conIA ? ['¿Algo que corregir? Escríbelo, por ejemplo: *cambia la visita a 3* o *crédito 60 días*.'] : []),
+    ...(borrador.conIA ? ['¿Algo que corregir? Escríbelo, por ejemplo: *crédito 60 días*.'] : []),
     'Responde **SÍ** para generar el PDF, o **CANCELAR**. Escribe **MIS DATOS** para cambiar los datos del asesor, o **FECHAS** para cambiar la emisión o la validez.',
   ].join('\n')
 }
@@ -738,7 +754,7 @@ function procesarProductos(borrador: Borrador & { empresaId: IdEmpresa }, mensaj
 }
 
 const COMANDOS = new Set([
-  ...PALABRAS_ASESOR, ...PALABRAS_LISTO, ...PALABRAS_DESCRIBIR, ...PALABRAS_SIN_DESCRIPCION, ...PALABRAS_SI, ...PALABRAS_SIN_TERMINOS,
+  ...PALABRAS_ASESOR, ...PALABRAS_AYUDA, ...PALABRAS_LISTO, ...PALABRAS_DESCRIBIR, ...PALABRAS_SIN_DESCRIPCION, ...PALABRAS_SI, ...PALABRAS_SIN_TERMINOS,
   ...PALABRAS_FECHAS, ...PALABRAS_MIS_DATOS, ...PALABRAS_LISTA, 'cancelar', 'cancela', 'nueva', 'nueva cotizacion', 'empezar', 'reiniciar',
 ])
 
@@ -949,13 +965,14 @@ export function responder(
   }
   const textoLibre = PASOS_TEXTO_LIBRE.includes(borrador.paso)
   // Con IA, "soy el vendedor" no pasa la conversación: ella distingue quién pide hablar con una persona.
-  const pideAsesor = textoLibre || (conIA && borrador.paso !== 'empresa')
-    ? PALABRAS_ASESOR.includes(m) && borrador.paso !== 'asesorNombre' && borrador.paso !== 'asesorCorreo'
-    : m.split(' ').some((p) => PALABRAS_ASESOR.includes(p))
+  const enDatosDelAsesor = borrador.paso === 'asesorNombre' || borrador.paso === 'asesorCorreo'
+  const pideAsesor = (PALABRAS_AYUDA.includes(m) && !enDatosDelAsesor) || (textoLibre || (conIA && borrador.paso !== 'empresa')
+    ? PALABRAS_ASESOR.includes(m) && !enDatosDelAsesor
+    : m.split(' ').some((p) => PALABRAS_ASESOR.includes(p)))
   if (pideAsesor) {
     return {
       borrador: anterior,
-      acciones: [{ tipo: 'humano', texto: 'Te comunico con un asesor. En breve te responde una persona.', motivo: 'El cliente pidió un asesor.' }],
+      acciones: [{ tipo: 'humano', texto: TEXTO_SUPERVISOR, motivo: 'El vendedor pidió ayuda de una persona.' }],
     }
   }
   if (m === 'cancelar' || m === 'cancela') {
@@ -984,7 +1001,7 @@ export function responder(
           const aviso = 'Primero dime para qué empresa es la cotización y enseguida agrego esos productos.'
           return { borrador, acciones: [texto(`${aviso}\n\n${preguntaEmpresa()}`)] }
         }
-        return { borrador, acciones: [texto(anterior === null ? saludo(conIA) : preguntaEmpresa())] }
+        return { borrador, acciones: [texto(anterior === null ? saludo(conIA, asesorGuardado) : preguntaEmpresa())] }
       }
       const conEmpresa = { ...borrador, empresaId, paso: 'productos' as const, textoPendiente: undefined }
       if (borrador.textoPendiente) {
@@ -1142,7 +1159,7 @@ export function responder(
           }
         }
         if (observacion.length < 3) return { borrador, acciones: [texto(preguntaSiguiente(borrador))] }
-        borrador.observacion = observacion
+        borrador.observacion = conMayusculaInicial(observacion)
       }
       borrador.paso = pasoDesde(borrador, 'terminos')
       return { borrador, acciones: preguntar() }
@@ -1233,7 +1250,7 @@ export function responder(
       }
       return {
         borrador,
-        acciones: [texto('Responde **SÍ** para generar el PDF. Escribe **FECHAS** para cambiar la emisión o la validez, **NUEVA** para empezar de nuevo o **ASESOR** para hablar con una persona.')],
+        acciones: [texto('Responde **SÍ** para generar el PDF. Escribe **FECHAS** para cambiar la emisión o la validez, **NUEVA** para empezar de nuevo o **AYUDA** para hablar con un supervisor.')],
       }
     }
 
